@@ -2,31 +2,36 @@ import os
 import telebot
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+from flask import Flask
+import threading
 
-TOKEN = os.environ.get("BOT_TOKEN")
+# Aceita os dois nomes: BOT_TOKEN ou TOKEN
+TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("TOKEN")
 bot = telebot.TeleBot(TOKEN)
+
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "Bot online!"
 
 @bot.message_handler(commands=['start'])
 def start(message):
-    bot.reply_to(message, "Fala! Bot da Expansao Noroeste ligado!\n\nUse /data para ver a data de hoje.\nUse /ajuda para ver todos os comandos.")
+    bot.reply_to(message, "Fala! Bot da Expansão Noroeste online!")
 
-@bot.message_handler(commands=['ajuda', 'help'])
+@bot.message_handler(commands=['ajuda'])
 def ajuda(message):
-    bot.reply_to(message, "Comandos:\n/data - Mostra a data de hoje\n/pep - Em breve, consulta do PEP\n/ajuda - Mostra essa ajuda")
+    bot.reply_to(message, "Comandos:\n/start - começar\n/ajuda - ajuda\n/data - data de hoje")
 
 @bot.message_handler(commands=['data'])
 def data(message):
     agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
-    texto = agora.strftime("Hoje e %d/%m/%Y - %H:%M")
-    bot.reply_to(message, texto)
+    bot.reply_to(message, f"Hoje é {agora.strftime('%d/%m/%Y %H:%M')}")
 
-@bot.message_handler(commands=['pep'])
-def pep(message):
-    bot.reply_to(message, "O comando /pep ainda esta em construcao. Em breve vai consultar o PEP do SIGA.")
+def rodar_bot():
+    bot.infinity_polling()
 
-@bot.message_handler(func=lambda m: True)
-def qualquer(message):
-    bot.reply_to(message, "Use /ajuda para ver os comandos.")
-
-print("Bot ligado...")
-bot.polling(none_stop=True)
+if __name__ == "__main__":
+    threading.Thread(target=rodar_bot).start()
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
