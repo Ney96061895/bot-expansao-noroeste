@@ -23,7 +23,7 @@ def start(message):
 def ajuda(message):
     bot.reply_to(message, "Comandos:\n/start - começar\n/ajuda - ajuda\n/data - data de hoje")
 
-@bot.message_handler(commands=['data'])
+@bot.message_handler(commands=['programacao'])
 def data(message):
     agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
     bot.reply_to(message, f"Hoje é {agora.strftime('%d/%m/%Y %H:%M')}")
