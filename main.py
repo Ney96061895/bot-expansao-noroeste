@@ -23,21 +23,13 @@ def start(message):
 def ajuda(message):
     bot.reply_to(message, "Comandos:\n/start - começar\n/ajuda - ajuda\n/data - data de hoje")
 
-@bot.message_handler(commands=['programacao'])
+@bot.message_handler(commands=['data'])
 def data(message):
     agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
     bot.reply_to(message, f"Hoje é {agora.strftime('%d/%m/%Y %H:%M')}")
 
-def rodar_bot():
-    bot.infinity_polling()
-
-if __name__ == "__main__":
-    threading.Thread(target=rodar_bot).start()
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
-
-@bot.message_handler(commands=['data'])
-def enviar_data(message):
+@bot.message_handler(commands=['programacao'])
+def enviar_programacao(message):
     texto = """📅 PROGRAMACAO 14/12 - 3E EFICIENCIA
 
 PREFIXO | NOTA | PED | MUNICIPIO
@@ -60,4 +52,13 @@ CJFX+J8F Presidente Sarney, Maranhao
 v305 | 430022114 | MA-2601012LPT5.H.0006
 VX5V+QW3 Matinha, Maranhao
 """
-    bot.reply_to(message, texto)
+  bot.reply_to(message, texto)
+
+def rodar_bot():
+    bot.infinity_polling()
+
+if __name__ == "__main__":
+    threading.Thread(target=rodar_bot).start()
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
+
