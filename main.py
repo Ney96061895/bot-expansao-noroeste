@@ -35,3 +35,29 @@ if __name__ == "__main__":
     threading.Thread(target=rodar_bot).start()
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)
+
+@bot.message_handler(commands=['data'])
+def enviar_data(message):
+    texto = """📅 PROGRAMACAO 14/12 - 3E EFICIENCIA
+
+PREFIXO | NOTA | PED | MUNICIPIO
+
+301 | 440065372 | MA-2601012LPT5.H.0055
+R2VH+35Q Matinha, Maranhao
+
+302 | 430022114 | MA-2601012LPT5.H.0006
+VX5V+QW3 Matinha, Maranhao
+
+303 | 440136969 | MA-2601012LPT5.J.0010
+9GVH+RMR Curva Grande, Santa Helena - MA
+
+304 | 440136969 | MA-2601012LPT5.J.0010
+9GVH+RMR Curva Grande, Santa Helena - MA
+
+305 | 440031639 | MA-2601012LPT5.E.0016
+CJFX+J8F Presidente Sarney, Maranhao
+
+v305 | 430022114 | MA-2601012LPT5.H.0006
+VX5V+QW3 Matinha, Maranhao
+"""
+    bot.reply_to(message, texto)
