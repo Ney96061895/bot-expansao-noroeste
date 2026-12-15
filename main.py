@@ -88,8 +88,13 @@ def receber_data(m):
         bot.reply_to(m, f"Nenhuma programação encontrada para {data.strftime('%d/%m/%y')} 😕")
         return
     texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n---\n\n".join(resultados)
-    for i in range(0, len(texto), 4000):
-        bot.reply_to(m, texto[i:i+4000])
+    botoes = types.InlineKeyboardMarkup()
+for r in resultados:
+    num = str(r.get("NOTA", "")).strip()
+    if num:
+        botoes.row(types.InlineKeyboardButton(f"Nota {num}", callback_data=f"nota_{num}"))
+
+bot.reply_to(m, texto, reply_markup=botoes)
 
 # ============ COMANDO /nota ============
 import os, glob
@@ -157,6 +162,12 @@ def botoes_nota(call):
     dados = call.data
     numero = dados.split("_")[-1]
     bot.answer_callback_query(call.id)
+    if dados.startswith("nota_"):
+    fake = type("obj", (), {})()
+    fake.text = numero
+    fake.chat = call.message.chat
+    receber_nota(fake)
+    return
 
     if dados.startswith("xmlproj_"):
         caminho = buscar_xml_obra(numero)
