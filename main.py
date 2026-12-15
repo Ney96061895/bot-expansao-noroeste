@@ -90,7 +90,7 @@ def receber_data(m):
     texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n---\n\n".join(resultados)
     botoes = types.InlineKeyboardMarkup()
 for r in resultados:
-    num = str(r.get("NOTA", "")).strip()
+    num = str(r.get("Appt", "")).strip()
     if num:
         botoes.row(types.InlineKeyboardButton(f"Nota {num}", callback_data=f"nota_{num}"))
 
