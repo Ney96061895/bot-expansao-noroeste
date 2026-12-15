@@ -170,7 +170,7 @@ def botoes_nota(call):
     if dados.startswith("xmltomb_"):
         bot.send_message(call.message.chat.id, f"📄 XML Tombamento da obra {numero} ainda não foi enviado.\nSuba o arquivo {numero}_tombamento.xml na pasta XML que eu mando aqui!")
         return
- if dados.startswith("planilha_"):
+    if dados.startswith("planilha_"):
         import os
         caminho = f"{numero}.xls"
         if not os.path.exists(caminho):
