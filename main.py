@@ -151,6 +151,55 @@ def receber_nota(m):
             bot.send_location(m.chat.id, lat, lon)
     except Exception as e:
         bot.reply_to(m, f"Erro ao ler o XML: {e}")
+# ============ BOTOES DO /nota ============
+@bot.callback_query_handler(func=lambda call: True)
+def botoes_nota(call):
+    dados = call.data
+    numero = dados.split("_")[-1]
+    bot.answer_callback_query(call.id)
+
+    if dados.startswith("xmlproj_"):
+        caminho = buscar_xml_obra(numero)
+        if caminho:
+            with open(caminho, "rb") as f:
+                bot.send_document(call.message.chat.id, f, caption=f"📄 XML PROJ - Obra {numero}")
+        else:
+            bot.send_message(call.message.chat.id, "❌ XML não encontrado.")
+        return
+
+    if dados.startswith("xmltomb_"):
+        bot.send_message(call.message.chat.id, f"📄 XML Tombamento da obra {numero} ainda não foi enviado.\nSuba o arquivo {numero}_tombamento.xml na pasta XML que eu mando aqui!")
+        return
+
+    if dados.startswith("planilha_"):
+        bot.send_message(call.message.chat.id, f"📊 Gerando planilha da obra {numero}...\nAinda estou montando essa parte, me fala como é essa planilha que eu já faço!")
+        return
+
+    if dados.startswith("cad_"):
+        bot.send_message(call.message.chat.id, f"📐 CAD da obra {numero} ainda não foi enviado.\nSuba o arquivo {numero}.dwg que eu mando aqui!")
+        return
+
+    if dados.startswith("metragem_"):
+        # calcula metragem pelos trechos do XML
+        caminho = buscar_xml_obra(numero)
+        try:
+            raiz = ET.parse(caminho).getroot()
+            trechos = raiz.findall(".//Trechos/Trecho")
+            total_m = 0
+            for t in trechos:
+                comp = t.findtext("Comp") or t.findtext("Comprimento") or "0"
+                try:
+                    total_m += float(comp)
+                except:
+                    pass
+            bot.send_message(call.message.chat.id, f"📏 Metragem obra {numero}:\nTrechos: {len(trechos)}\nComprimento total: {total_m:.1f} m")
+        except Exception as e:
+            bot.send_message(call.message.chat.id, f"Não consegui calcular a metragem: {e}")
+        return
+
+    if dados.startswith("normas_"):
+        bot.send_message(call.message.chat.id, "📚 Normas:\n- NBR 15688\n- ND 2.1 Equatorial\n- Mantenha distância de segurança da rede MT!")
+        return
 if __name__ == "__main__":
     import threading
     threading.Thread(target=lambda: app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))).start()
