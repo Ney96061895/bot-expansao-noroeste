@@ -171,24 +171,23 @@ def botoes_nota(call):
         bot.send_message(call.message.chat.id, f"📄 XML Tombamento da obra {numero} ainda não foi enviado.\nSuba o arquivo {numero}_tombamento.xml na pasta XML que eu mando aqui!")
         return
 
-   if dados.startswith("planilha_"):
+       if dados.startswith("planilha_"):
         import os
         caminho = f"{numero}.xls"
         if not os.path.exists(caminho):
             caminho = f"{numero}.xlsx"
         if os.path.exists(caminho):
             with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"📊 Planilha - Obra {numero}")
+                bot.send_document(call.message.chat.id, f, caption=f"Planilha - Obra {numero}")
         else:
             bot.send_message(call.message.chat.id, "❌ Planilha não encontrada.")
         return
-
-    if dados.startswith("cad_"):
+    elif dados.startswith("cad_"):
         import os
         caminho = f"{numero}.dwg"
         if os.path.exists(caminho):
             with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"📐 CAD - Obra {numero}")
+                bot.send_document(call.message.chat.id, f, caption=f"CAD - Obra {numero}")
         else:
             bot.send_message(call.message.chat.id, "❌ CAD não encontrado.")
         return
