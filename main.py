@@ -91,6 +91,66 @@ def receber_data(m):
     for i in range(0, len(texto), 4000):
         bot.reply_to(m, texto[i:i+4000])
 
+# ============ COMANDO /nota ============
+import os, glob
+import xml.etree.ElementTree as ET
+from telebot import types
+
+def buscar_xml_obra(numero):
+    numero_limpo = numero.strip().lstrip("0")
+    arquivos = glob.glob("*.xml") + glob.glob("XML/*.xml") + glob.glob("**/*.xml", recursive=True)
+    for caminho in arquivos:
+        if numero_limpo in os.path.basename(caminho):
+            return caminho
+        try:
+            raiz = ET.parse(caminho).getroot()
+            nome = raiz.findtext("Nome") or ""
+            if numero_limpo in nome.lstrip("0"):
+                return caminho
+        except:
+            pass
+    return None
+
+@bot.message_handler(commands=['nota'])
+def pedir_nota(m):
+    msg = bot.reply_to(m, "Informe a nota / obra:")
+    bot.register_next_step_handler(msg, receber_nota)
+
+def receber_nota(m):
+    numero = m.text.strip()
+    if numero.startswith("/"):
+        return
+    numero_limpo = numero.lstrip("0")
+    caminho = buscar_xml_obra(numero)
+    if not caminho:
+        bot.reply_to(m, f"❌ Obra {numero} não encontrada nos XMLs.")
+        return
+    try:
+        raiz = ET.parse(caminho).getroot()
+        postes = raiz.findall(".//Postes/Poste")
+        trechos = raiz.findall(".//Trechos/Trecho")
+        total = len(postes)
+        mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
+        bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
+        lat = lon = None
+        if postes:
+            p = postes[0].find("Ponto")
+            if p is not None:
+                lat = float(p.findtext("Lat"))
+                lon = float(p.findtext("Long"))
+        texto = f"🚧 Obra: {numero}\n📍 Coordenadas: {lat:.4f}, {lon:.4f}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}\n🌐 Abrir no Google Maps"
+        botao = types.InlineKeyboardMarkup()
+        botao.row(types.InlineKeyboardButton("📄 XML PROJ", callback_data=f"xmlproj_{numero}"),
+                  types.InlineKeyboardButton("📄 XML Tombamento", callback_data=f"xmltomb_{numero}"))
+        botao.row(types.InlineKeyboardButton("📊 Baixar Planilha", callback_data=f"planilha_{numero}"),
+                  types.InlineKeyboardButton("📐 Baixar CAD", callback_data=f"cad_{numero}"))
+        botao.row(types.InlineKeyboardButton("📏 Ver Metragem", callback_data=f"metragem_{numero}"),
+                  types.InlineKeyboardButton("📚 Normas", callback_data=f"normas_{numero}"))
+        bot.reply_to(m, texto, reply_markup=botao)
+        if lat and lon:
+            bot.send_location(m.chat.id, lat, lon)
+    except Exception as e:
+        bot.reply_to(m, f"Erro ao ler o XML: {e}")
 if __name__ == "__main__":
     import threading
     threading.Thread(target=lambda: app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))).start()
