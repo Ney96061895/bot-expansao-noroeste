@@ -1,6 +1,9 @@
 import os
 import glob
 import threading
+import urllib.request
+import urllib.parse
+import json
 import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
@@ -30,6 +33,21 @@ def limpar_numero(v):
     if isinstance(v, float) and v.is_integer():
         return str(int(v))
     return str(v)
+
+def buscar_municipio(lat, lon):
+    try:
+        url = f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}&zoom=10&addressdetails=1"
+        req = urllib.request.Request(url, headers={"User-Agent": "bot-programacao/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            dados = json.loads(resp.read().decode("utf-8"))
+            addr = dados.get("address", {})
+            cidade = addr.get("city") or addr.get("town") or addr.get("village") or addr.get("municipality") or addr.get("county") or ""
+            estado = addr.get("state") or ""
+            if cidade:
+                return f"{cidade} - {estado}" if estado else cidade
+            return dados.get("display_name", "").split(",")[0]
+    except Exception:
+        return ""
 
 def buscar_por_data(data_procurada):
     wb = load_workbook(ARQUIVO)
@@ -70,7 +88,7 @@ def buscar_por_data(data_procurada):
             if chave in vistos:
                 continue
             vistos.add(chave)
-            s = f"🔹 Obra: {pega('EQ_GI_obr_pep')} | Nota: {pega('apptnumber')} | ID: {pega('external_id')}\n📝 Obs: {pega('EQ_ObservacaoCriacao')}"
+            s = f"🆔 ID: {pega('external_id')}\n🔹 Nota: {pega('apptnumber')}\n🏗️ Pep: {pega('EQ_GI_obr_pep')}\n📝 Obs: {pega('EQ_ObservacaoCriacao')}"
             resultados.append(s)
     return resultados
 
@@ -92,10 +110,13 @@ def receber_data(m):
     if not resultados:
         bot.reply_to(m, f"Nenhuma programação encontrada para {data.strftime('%d/%m/%y')} 😕")
         return
-    texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n---\n\n".join(resultados)
+    texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n----------------------------------------\n\n".join(resultados) + "\n\n----------------------------------------"
     botoes = types.InlineKeyboardMarkup()
     for r in resultados:
-        num = str(r).split("|")[1].strip().replace("Nota:", "").strip() if "|" in str(r) else ""
+        num = ""
+        for linha_txt in str(r).split("\n"):
+            if "Nota:" in linha_txt:
+                num = linha_txt.split("Nota:")[-1].strip()
         if num:
             botoes.row(types.InlineKeyboardButton(f"Nota {num}", callback_data=f"nota_{num}"))
     bot.reply_to(m, texto, reply_markup=botoes)
@@ -120,14 +141,11 @@ def pedir_nota(m):
     msg = bot.reply_to(m, "Informe a nota / obra:")
     bot.register_next_step_handler(msg, receber_nota)
 
-def receber_nota(m):
-    numero = m.text.strip()
-    if numero.startswith("/"):
-        return
-    numero_limpo = numero.lstrip("0")
+def mostrar_nota(chat_id, numero):
+    numero = str(numero).strip()
     caminho = buscar_xml_obra(numero)
     if not caminho:
-        bot.reply_to(m, f"❌ Obra {numero} não encontrada nos XMLs.")
+        bot.send_message(chat_id, f"❌ Obra {numero} não encontrada nos XMLs.")
         return
     try:
         raiz = ET.parse(caminho).getroot()
@@ -142,7 +160,9 @@ def receber_nota(m):
             if p is not None:
                 lat = float(p.findtext("Lat"))
                 lon = float(p.findtext("Long"))
-        texto = f"🚧 Obra: {numero}\n📍 Coordenadas: {lat:.4f}, {lon:.4f}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}\n🌐 Abrir no Google Maps"
+        municipio = buscar_municipio(lat, lon) if lat and lon else ""
+        linha_municipio = f"\n🏙️ Município: {municipio}" if municipio else ""
+        texto = f"🚧 Obra: {numero}\n📍 Coordenadas: {lat:.4f}, {lon:.4f}{linha_municipio}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}"
         botao = types.InlineKeyboardMarkup()
         botao.row(types.InlineKeyboardButton("📄 XML PROJ", callback_data=f"xmlproj_{numero}"),
                   types.InlineKeyboardButton("📄 XML Tombamento", callback_data=f"xmltomb_{numero}"))
@@ -150,11 +170,17 @@ def receber_nota(m):
                   types.InlineKeyboardButton("📐 Baixar CAD", callback_data=f"cad_{numero}"))
         botao.row(types.InlineKeyboardButton("📏 Ver Metragem", callback_data=f"metragem_{numero}"),
                   types.InlineKeyboardButton("📚 Normas", callback_data=f"normas_{numero}"))
-        bot.reply_to(m, texto, reply_markup=botao)
+        bot.send_message(chat_id, texto, reply_markup=botao)
         if lat and lon:
-            bot.send_location(m.chat.id, lat, lon)
+            bot.send_location(chat_id, lat, lon)
     except Exception as e:
-        bot.reply_to(m, f"Erro ao ler o XML: {e}")
+        bot.send_message(chat_id, f"Erro ao ler o XML: {e}")
+
+def receber_nota(m):
+    numero = m.text.strip()
+    if numero.startswith("/"):
+        return
+    mostrar_nota(m.chat.id, numero)
 
 @bot.callback_query_handler(func=lambda call: True)
 def botoes_nota(call):
@@ -162,10 +188,7 @@ def botoes_nota(call):
     numero = dados.split("_")[-1]
     bot.answer_callback_query(call.id)
     if dados.startswith("nota_"):
-        fake = type("obj", (), {})()
-        fake.text = numero
-        fake.chat = call.message.chat
-        receber_nota(fake)
+        mostrar_nota(call.message.chat.id, numero)
         return
     if dados.startswith("xmlproj_"):
         caminho = buscar_xml_obra(numero)
