@@ -7,14 +7,17 @@ import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
 from flask import Flask
-from openpyxl import load_workbook
+from openpyxl import load_workbook, Workbook
 from datetime import datetime, date
+import io
 
 TOKEN = os.getenv("TOKEN")
 bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
 ARQUIVO = "programacao.xlsx"
+ARQUIVO_CLIENTES = "BASE_DE_PROJETO_NOTAS_ATIVAS_E_SUSPENSAS.xlsx"
 _cache_municipio = {}
+_cache_clientes = None
 
 @app.route('/')
 def home():
@@ -114,6 +117,73 @@ def buscar_quant_cliente(numero):
         return "—"
     except:
         return "—"
+
+# ===== NOVO: BASE DE CLIENTES / NOTA PROJ =====
+def carregar_base_clientes():
+    global _cache_clientes
+    if _cache_clientes is not None:
+        return _cache_clientes
+    try:
+        wb = load_workbook(ARQUIVO_CLIENTES, data_only=True, read_only=True)
+        ws = wb.active
+        linhas = list(ws.iter_rows(values_only=True))
+        # Linha 3 é o cabeçalho (índice 2)
+        cabecalho = [str(c).strip() if c else "" for c in linhas[2]]
+        idx = {nome: i for i, nome in enumerate(cabecalho) if nome}
+        dados = []
+        for linha in linhas[3:]:
+            if not linha or linha[idx.get("NOTA", 0)] is None:
+                continue
+            def pega(nome):
+                i = idx.get(nome)
+                if i is None or i >= len(linha):
+                    return ""
+                v = linha[i]
+                if v is None:
+                    return ""
+                return str(v).strip()
+            dados.append({
+                "NOTA": pega("NOTA"),
+                "NOTA_PROJ": pega("NOTA PROJ SISGB FINAL"),
+                "NOME": pega("NOME_CLIENTE"),
+                "INSTALACAO": pega("INSTALACAO"),
+                "MUNICIPIO": pega("MUNICIPIO"),
+                "ENDERECO": pega("ENDERECO"),
+                "TEL": pega("TEL_MOVEL"),
+                "PEP": pega("PEP"),
+            })
+        _cache_clientes = (dados, idx)
+        return _cache_clientes
+    except Exception as e:
+        print(f"Erro base clientes: {e}")
+        return ([], {})
+
+def buscar_clientes_por_nota(nota_selecionada):
+    dados, idx = carregar_base_clientes()
+    nota_limpa = str(nota_selecionada).strip().lstrip("0")
+    # 1. Acha a linha da nota selecionada
+    linhas_nota = [d for d in dados if str(d["NOTA"]).strip().lstrip("0") == nota_limpa]
+    if not linhas_nota:
+        return [], []
+    # 2. Pega TODAS as NOTA PROJ dessa nota (tem 9 com 2 NOTA PROJ)
+    notas_proj = []
+    for d in linhas_nota:
+        if d["NOTA_PROJ"] and d["NOTA_PROJ"] not in notas_proj:
+            notas_proj.append(d["NOTA_PROJ"])
+    if not notas_proj:
+        return [], notas_proj
+    # 3. Busca todos os clientes dessas obras, sem duplicar por INSTALACAO
+    vistos = set()
+    clientes = []
+    for d in dados:
+        if d["NOTA_PROJ"] in notas_proj:
+            chave = d["INSTALACAO"] or d["NOTA"]
+            if chave in vistos:
+                continue
+            vistos.add(chave)
+            clientes.append(d)
+    clientes.sort(key=lambda x: x["NOME"])
+    return clientes, notas_proj
 
 def buscar_por_data(data_procurada):
     wb = load_workbook(ARQUIVO)
@@ -227,11 +297,19 @@ def mostrar_nota(chat_id, numero):
         except:
             pass
         quant = buscar_quant_cliente(numero)
-        texto = f"🚧 OBRA {numero}\n👷 Equipe: {dados_planilha['id']}\n🔹 Nota: {numero}\n🏗️ PEP: {dados_planilha['pep']}\n🏙️ Município: {municipio}\n📝 Obs: {dados_planilha['obs']}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}\n👥 Quant Cliente: {quant}"
+        # NOVO: Clientes projetados pela NOTA PROJ
+        clientes_proj, notas_proj = buscar_clientes_por_nota(numero)
+        qtd_proj = len(clientes_proj)
+        texto_proj = f"\n👥 Clientes projetados: {qtd_proj}"
+        if notas_proj:
+            texto_proj += f"\n📦 NOTA PROJ: {', '.join(notas_proj)}"
+        texto = f"🚧 OBRA {numero}\n👷 Equipe: {dados_planilha['id']}\n🔹 Nota: {numero}\n🏗️ PEP: {dados_planilha['pep']}\n🏙️ Município: {municipio}\n📝 Obs: {dados_planilha['obs']}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}\n👥 Quant Cliente: {quant}{texto_proj}"
         botao = types.InlineKeyboardMarkup()
         botao.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
         botao.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
                   types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
+        # NOVO BOTÃO
+        botao.row(types.InlineKeyboardButton("⬇️ Baixar Relação de Clientes", callback_data=f"clientes_{numero}"))
         botao.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="menu_voltar"))
         bot.send_message(chat_id, texto, reply_markup=botao)
     except Exception as e:
@@ -338,6 +416,32 @@ def botoes(call):
                 bot.send_document(call.message.chat.id, f, caption=f"CAD DWG - Obra {numero}")
         else:
             bot.send_message(call.message.chat.id, "❌ DWG não encontrado na pasta CAD.")
+        return
+    if dados.startswith("clientes_"):
+        numero = dados.split("_")[-1]
+        clientes, notas_proj = buscar_clientes_por_nota(numero)
+        if not clientes:
+            bot.send_message(call.message.chat.id, f"❌ Nenhum cliente projetado encontrado para a nota {numero}.\nVerifique se a planilha BASE_DE_PROJETO_NOTAS_ATIVAS_E_SUSPENSAS.xlsx está na pasta do bot.")
+            return
+        # Gera Excel em memória
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Clientes"
+        ws.append(["NOTA", "NOME DO CLIENTE", "INSTALACAO", "MUNICIPIO", "ENDERECO", "TELEFONE"])
+        for c in clientes:
+            ws.append([c["NOTA"], c["NOME"], c["INSTALACAO"], c["MUNICIPIO"], c["ENDERECO"], c["TEL"]])
+        # Ajusta largura
+        for col, larg in zip(["A","B","C","D","E","F"], [15, 40, 15, 25, 40, 15]):
+            ws.column_dimensions[col].width = larg
+        buffer = io.BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+        bot.send_document(
+            call.message.chat.id,
+            buffer,
+            visible_file_name=f"Relacao_Clientes_{numero}.xlsx",
+            caption=f"👥 Relação de Clientes\nNota: {numero}\nNOTA PROJ: {', '.join(notas_proj) if notas_proj else '-'}\nTotal: {len(clientes)} clientes projetados"
+        )
         return
 
 if __name__ == "__main__":
