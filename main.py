@@ -15,7 +15,7 @@ TOKEN = os.getenv("TOKEN")
 bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
 ARQUIVO = "programacao.xlsx"
-ARQUIVO_CLIENTES = "BASE_DE_PROJETO_NOTAS_ATIVAS_E_SUSPENSAS.xlsx"
+ARQUIVO_CLIENTES = "BASE DE PROJETO (NOTAS ATIVAS E SUSPENSAS).xlsx"
 _cache_municipio = {}
 _cache_clientes = None
 
@@ -168,13 +168,11 @@ def limpar_nota_proj(v):
 def buscar_clientes_por_nota(nota_selecionada):
     dados, idx = carregar_base_clientes()
     nota_limpa = limpar_nota_proj(nota_selecionada)
-    # 1. A nota que vem do bot JÁ É a NOTA PROJ
     notas_proj = []
     for d in dados:
         proj_limpo = limpar_nota_proj(d["NOTA_PROJ"])
         if proj_limpo == nota_limpa and d["NOTA_PROJ"] not in notas_proj:
             notas_proj.append(d["NOTA_PROJ"])
-    # 2. Se não achou como NOTA PROJ, tenta como NOTA do cliente (10...)
     if not notas_proj:
         linhas_nota = [d for d in dados if limpar_nota_proj(d["NOTA"]) == nota_limpa]
         for d in linhas_nota:
@@ -182,7 +180,6 @@ def buscar_clientes_por_nota(nota_selecionada):
                 notas_proj.append(d["NOTA_PROJ"])
     if not notas_proj:
         return [], []
-    # 3. Puxa TODOS os clientes com a MESMA NOTA PROJ
     vistos = set()
     clientes = []
     notas_proj_limpas = [limpar_nota_proj(x) for x in notas_proj]
@@ -442,7 +439,7 @@ def botoes(call):
         numero = dados.split("_")[-1]
         clientes, notas_proj = buscar_clientes_por_nota(numero)
         if not clientes:
-            bot.send_message(call.message.chat.id, f"❌ Nenhum cliente projetado encontrado para a nota {numero}.\nVerifique se a planilha BASE_DE_PROJETO_NOTAS_ATIVAS_E_SUSPENSAS.xlsx está na pasta do bot.")
+            bot.send_message(call.message.chat.id, f"❌ Nenhum cliente projetado encontrado para a nota {numero}.\nVerifique se a planilha BASE DE PROJETO (NOTAS ATIVAS E SUSPENSAS).xlsx está na pasta do bot.")
             return
         wb = Workbook()
         ws = wb.active
