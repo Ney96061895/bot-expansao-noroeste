@@ -6,7 +6,7 @@ import telebot
 from telebot import types
 from flask import Flask
 from openpyxl import load_workbook
-from datetime import datetime
+from datetime import datetime, date
 
 TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TOKEN")
 bot = telebot.TeleBot(TOKEN)
@@ -31,120 +31,81 @@ def limpar_numero(v):
         return str(int(v))
     return str(v)
 
-# ---------- PROGRAMACAO ----------
-def buscar_por_data(data_procurada):
-    wb = load_workbook(ARQUIVO)
+def menu_principal(chat_id, texto="👋 Olá! Escolha uma opção:"):
+    botao = types.InlineKeyboardMarkup()
+    botao.row(types.InlineKeyboardButton("📋 Programação de Hoje", callback_data="hoje"))
+    botao.row(types.InlineKeyboardButton("🔍 Buscar Nota", callback_data="buscar_nota"))
+    botao.row(types.InlineKeyboardButton("🏙️ Por Município", callback_data="por_municipio"))
+    bot.send_message(chat_id, texto, reply_markup=botao)
+
+# ---------- PLANILHA PROGRAMACAO ----------
+def ler_programacao():
+    wb = load_workbook(ARQUIVO, data_only=True)
     ws = wb.active
-    cabecalho = [c.value for c in next(ws.iter_rows(min_row=1, max_row=1))]
+    cabecalho = [str(c.value).strip() if c.value is not None else "" for c in next(ws.iter_rows(min_row=1, max_row=1))]
     idx = {nome: i for i, nome in enumerate(cabecalho) if nome}
-    resultados = []
-    vistos = set()
+    linhas = []
     for linha in ws.iter_rows(min_row=2, values_only=True):
-        if not linha or len(linha) <= 11:
-            continue
-        inicio = None
-        fim = None
-        if isinstance(linha[10], datetime):
-            inicio = linha[10].date()
-        elif linha[10]:
-            inicio = entender_data(linha[10])
-        if isinstance(linha[11], datetime):
-            fim = linha[11].date()
-        elif linha[11]:
-            fim = entender_data(linha[11])
-        if not inicio:
-            continue
-        if not fim:
-            fim = inicio
-        if inicio <= data_procurada <= fim:
-            def pega(nome):
-                i = idx.get(nome)
-                if i is None or i >= len(linha):
-                    return ""
-                v = linha[i]
-                if v is None:
-                    return ""
-                if nome == "apptnumber":
-                    return limpar_numero(v)
-                return str(v).strip()
-            chave = (pega("external_id"), pega("apptnumber"), pega("EQ_GI_obr_pep"))
-            if chave in vistos:
-                continue
-            vistos.add(chave)
-            s = f"🆔 ID: {pega('external_id')}\n🔹 Nota: {pega('apptnumber')}\n🏗️ Pep: {pega('EQ_GI_obr_pep')}\n📝 Obs: {pega('EQ_ObservacaoCriacao')}"
-            resultados.append(s)
-    return resultados
+        def pega(nome):
+            i = idx.get(nome)
+            if i is None or i >= len(linha):
+                return ""
+            v = linha[i]
+            if v is None:
+                return ""
+            if nome == "apptnumber":
+                return limpar_numero(v)
+            return str(v).strip()
+        # pega equipe / municipio tentando varios nomes
+        equipe = ""
+        for n in ["Equipe", "EQUIPE", "equipe", "EQ_Equipe"]:
+            if pega(n):
+                equipe = pega(n)
+                break
+        municipio = ""
+        for n in ["Municipio", "MUNICIPIO", "Município", "EQ_Municipio", "Cidade"]:
+            if pega(n):
+                municipio = pega(n)
+                break
+        inicio = fim = None
+        if len(linha) > 10 and linha[10]:
+            inicio = linha[10].date() if isinstance(linha[10], datetime) else entender_data(linha[10])
+        if len(linha) > 11 and linha[11]:
+            fim = linha[11].date() if isinstance(linha[11], datetime) else entender_data(linha[11])
+        linhas.append({
+            "id": pega("external_id"),
+            "nota": pega("apptnumber"),
+            "pep": pega("EQ_GI_obr_pep"),
+            "obs": pega("EQ_ObservacaoCriacao"),
+            "equipe": equipe,
+            "municipio": municipio,
+            "inicio": inicio,
+            "fim": fim if fim else inicio,
+        })
+    return linhas
 
 def buscar_dados_programacao(numero):
-    # Pega Equipe, Municipio, Obs, PEP da programacao.xlsx pela Nota
-    try:
-        wb = load_workbook(ARQUIVO, data_only=True)
-        ws = wb.active
-        cabecalho = [str(c.value).strip() if c.value is not None else "" for c in next(ws.iter_rows(min_row=1, max_row=1))]
-        idx = {nome: i for i, nome in enumerate(cabecalho) if nome}
-        for linha in ws.iter_rows(min_row=2, values_only=True):
-            def pega(nome):
-                i = idx.get(nome)
-                if i is None or i >= len(linha):
-                    return ""
-                v = linha[i]
-                if v is None:
-                    return ""
-                return str(v).strip()
-            nota = pega("apptnumber")
-            if nota == str(numero).strip() or nota.lstrip("0") == str(numero).strip().lstrip("0"):
-                # tenta varios nomes possiveis de coluna
-                equipe = ""
-                for n in ["Equipe", "EQUIPE", "equipe", "EQ_Equipe", "Equipe_Execucao"]:
-                    if pega(n):
-                        equipe = pega(n)
-                        break
-                municipio = ""
-                for n in ["Municipio", "MUNICIPIO", "Município", "EQ_Municipio", "Cidade"]:
-                    if pega(n):
-                        municipio = pega(n)
-                        break
-                return {
-                    "equipe": equipe,
-                    "municipio": municipio,
-                    "pep": pega("EQ_GI_obr_pep"),
-                    "obs": pega("EQ_ObservacaoCriacao"),
-                    "id": pega("external_id"),
-                }
-    except Exception as e:
-        print(f"Erro programacao: {e}")
-    return {"equipe": "", "municipio": "", "pep": "", "obs": "", "id": ""}
+    for d in ler_programacao():
+        if d["nota"] == str(numero).strip() or d["nota"].lstrip("0") == str(numero).strip().lstrip("0"):
+            return d
+    return {"equipe": "", "municipio": "", "pep": "", "obs": "", "id": "", "nota": numero}
 
-@bot.message_handler(commands=['start'])
-def start(m):
-    bot.reply_to(m, "Olá! 👋\nManda /programacao para ver a programação por data.")
+def texto_resumo(d):
+    return f"🆔 ID: {d['id']}\n🔹 Nota: {d['nota']}\n🏗️ Pep: {d['pep']}\n📝 Obs: {d['obs']}"
 
-@bot.message_handler(commands=['programacao'])
-def pedir_data(m):
-    msg = bot.reply_to(m, "Informe a data! 📅\nExemplo: 16/12/26")
-    bot.register_next_step_handler(msg, receber_data)
-
-def receber_data(m):
-    data = entender_data(m.text)
-    if not data:
-        bot.reply_to(m, "Data inválida! 😅\nManda assim: 16/12/26\nTenta de novo com /programacao")
+def enviar_lista(chat_id, titulo, lista):
+    if not lista:
+        bot.send_message(chat_id, "Nenhuma programação encontrada 😕")
+        menu_principal(chat_id, "Escolha outra opção:")
         return
-    resultados = buscar_por_data(data)
-    if not resultados:
-        bot.reply_to(m, f"Nenhuma programação encontrada para {data.strftime('%d/%m/%y')} 😕")
-        return
-    texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n---\n\n".join(resultados)
+    texto = f"{titulo} - Total: {len(lista)}\n\n" + "\n\n---\n\n".join([texto_resumo(d) for d in lista])
     botoes = types.InlineKeyboardMarkup()
-    for r in resultados:
-        num = ""
-        for linha_txt in str(r).split("\n"):
-            if "Nota:" in linha_txt:
-                num = linha_txt.split("Nota:")[-1].strip()
-        if num:
-            botoes.row(types.InlineKeyboardButton(f"Nota {num}", callback_data=f"nota_{num}"))
-    bot.reply_to(m, texto, reply_markup=botoes)
+    for d in lista:
+        botoes.row(types.InlineKeyboardButton(f"Nota {d['nota']}", callback_data=f"nota_{d['nota']}"))
+    botoes.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
+    bot.send_message(chat_id, texto, reply_markup=botoes)
 
-# ---------- XML / PLANILHA ----------
+# ---------- XML / PLANILHA DA OBRA ----------
 def buscar_xml_obra(numero):
     numero_limpo = numero.strip().lstrip("0")
     arquivos = glob.glob("*.xml") + glob.glob("XML/*.xml") + glob.glob("**/*.xml", recursive=True)
@@ -171,7 +132,7 @@ def buscar_planilha_obra(numero):
     return None
 
 def contar_clientes_planilha(numero):
-    # Quant Cliente / Clientes cadastrados = da PLANILHA .xls da obra
+    # Quant Cliente = clientes cadastrados na PLANILHA .xls da obra
     caminho = buscar_planilha_obra(numero)
     if not caminho:
         return None
@@ -191,8 +152,7 @@ def contar_clientes_planilha(numero):
         ws = wb.sheet_by_index(0)
         total = 0
         for r in range(1, ws.nrows):
-            linha = ws.row_values(r)
-            if any(str(v).strip() != "" for v in linha):
+            if any(str(v).strip() != "" for v in ws.row_values(r)):
                 total += 1
         return total
     except Exception as e:
@@ -201,7 +161,6 @@ def contar_clientes_planilha(numero):
 
 def contar_clientes_xml(raiz):
     # Clientes projetados = do XML
-    # 1. Se o XML ja tem um campo de quantidade, usa ele
     for el in raiz.iter():
         tag = el.tag.lower()
         if ("qtd" in tag or "quant" in tag or "total" in tag) and "cliente" in tag:
@@ -209,23 +168,37 @@ def contar_clientes_xml(raiz):
                 return int(float(str(el.text).strip()))
             except:
                 pass
-    # 2. Conta tags Cliente / UC / Ligacao
-    for caminho in [".//Clientes/Cliente", ".//Cliente", ".//RelacaoClientes/Cliente", ".//UC", ".//Ligacao", ".//Ligacoes/Ligacao"]:
+    for caminho in [".//Clientes/Cliente", ".//Cliente", ".//RelacaoClientes/Cliente", ".//UC", ".//Ligacao"]:
         lista = raiz.findall(caminho)
         if lista:
             return len(lista)
-    # 3. Fallback: qualquer tag que termine com cliente
     total = 0
     for el in raiz.iter():
         if el.tag.lower().endswith("cliente"):
             total += 1
     return total
 
-# ---------- /NOTA ----------
+# ---------- COMANDOS ----------
+@bot.message_handler(commands=['start'])
+def start(m):
+    menu_principal(m.chat.id)
+
+@bot.message_handler(commands=['programacao'])
+def cmd_programacao(m):
+    hoje = date.today()
+    lista = [d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"] <= hoje <= d["fim"]]
+    enviar_lista(m.chat.id, f"📋 Programação de {hoje.strftime('%d/%m/%y')}", lista)
+
 @bot.message_handler(commands=['nota'])
 def pedir_nota(m):
     msg = bot.reply_to(m, "Informe a nota / obra:")
     bot.register_next_step_handler(msg, receber_nota)
+
+def receber_nota(m):
+    numero = m.text.strip()
+    if numero.startswith("/"):
+        return
+    mostrar_nota(m.chat.id, numero)
 
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
@@ -240,22 +213,10 @@ def mostrar_nota(chat_id, numero):
         total_postes = len(postes)
         mt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
         bt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
-
-        lat = lon = None
-        if postes:
-            p = postes[0].find("Ponto")
-            if p is not None:
-                try:
-                    lat = float(p.findtext("Lat"))
-                    lon = float(p.findtext("Long"))
-                except:
-                    pass
-
         dados = buscar_dados_programacao(numero)
         qtd_planilha = contar_clientes_planilha(numero)
         qtd_xml = contar_clientes_xml(raiz)
-        qtd_planilha_txt = str(qtd_planilha) if qtd_planilha is not None else "—"
-
+        qtd_txt = str(qtd_planilha) if qtd_planilha is not None else "—"
         texto = (
             f"🚧 Obra: {numero}\n"
             f"Equipe: {dados['equipe']}\n"
@@ -264,7 +225,7 @@ def mostrar_nota(chat_id, numero):
             f"Município: {dados['municipio']}\n"
             f"Obs: {dados['obs']}\n"
             f"Postes: MT: {mt_p} | BT: {bt_p} | Total: {total_postes}\n"
-            f"👥 Quant Cliente: {qtd_planilha_txt}\n"
+            f"👥 Quant Cliente: {qtd_txt}\n"
             f"👥 Clientes projetados: {qtd_xml}\n"
             f"NOTA PROJ: {numero}"
         )
@@ -278,67 +239,75 @@ def mostrar_nota(chat_id, numero):
     except Exception as e:
         bot.send_message(chat_id, f"Erro ao ler o XML: {e}")
 
-def receber_nota(m):
-    numero = m.text.strip()
-    if numero.startswith("/"):
-        return
-    mostrar_nota(m.chat.id, numero)
-
+# ---------- BOTOES ----------
 @bot.callback_query_handler(func=lambda call: True)
-def botoes_nota(call):
+def botoes(call):
     dados = call.data
     bot.answer_callback_query(call.id)
+    chat_id = call.message.chat.id
     if dados == "voltar":
-        bot.send_message(call.message.chat.id, "Manda /programacao para ver a programação por data.")
+        menu_principal(chat_id)
+        return
+    if dados == "hoje":
+        hoje = date.today()
+        lista = [d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"] <= hoje <= d["fim"]]
+        enviar_lista(chat_id, f"📋 Programação de {hoje.strftime('%d/%m/%y')}", lista)
+        return
+    if dados == "buscar_nota":
+        msg = bot.send_message(chat_id, "Informe a nota / obra:")
+        bot.register_next_step_handler(msg, receber_nota)
+        return
+    if dados == "por_municipio":
+        msg = bot.send_message(chat_id, "Informe o município:\nExemplo: Matinha")
+        bot.register_next_step_handler(msg, receber_municipio)
         return
     numero = dados.split("_")[-1]
     if dados.startswith("nota_"):
-        mostrar_nota(call.message.chat.id, numero)
+        mostrar_nota(chat_id, numero)
         return
     if dados.startswith("mapa_"):
         caminho = buscar_xml_obra(numero)
         try:
             raiz = ET.parse(caminho).getroot()
             postes = raiz.findall(".//Postes/Poste")
-            if postes:
-                p = postes[0].find("Ponto")
-                lat = float(p.findtext("Lat"))
-                lon = float(p.findtext("Long"))
-                bot.send_location(call.message.chat.id, lat, lon)
-            else:
-                bot.send_message(call.message.chat.id, "❌ Sem coordenadas nessa obra.")
+            p = postes[0].find("Ponto")
+            bot.send_location(chat_id, float(p.findtext("Lat")), float(p.findtext("Long")))
         except Exception as e:
-            bot.send_message(call.message.chat.id, f"Não consegui abrir o mapa: {e}")
+            bot.send_message(chat_id, f"Não consegui abrir o mapa: {e}")
         return
     if dados.startswith("xmlproj_"):
         caminho = buscar_xml_obra(numero)
         if caminho:
             with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"📄 XML PROJ - Obra {numero}")
+                bot.send_document(chat_id, f, caption=f"📄 XML PROJ - Obra {numero}")
         else:
-            bot.send_message(call.message.chat.id, "❌ XML não encontrado.")
+            bot.send_message(chat_id, "❌ XML não encontrado.")
         return
     if dados.startswith("cad_"):
         caminho = f"{numero}.dwg"
         if not os.path.exists(caminho):
-            # procura dwg com o numero no nome
             achados = [c for c in glob.glob("*.dwg") + glob.glob("**/*.dwg", recursive=True) if numero.lstrip("0") in os.path.basename(c)]
             caminho = achados[0] if achados else caminho
         if os.path.exists(caminho):
             with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"CAD - Obra {numero}")
+                bot.send_document(chat_id, f, caption=f"CAD - Obra {numero}")
         else:
-            bot.send_message(call.message.chat.id, "❌ CAD não encontrado.")
+            bot.send_message(chat_id, "❌ CAD não encontrado.")
         return
     if dados.startswith("relacao_"):
         caminho = buscar_xml_obra(numero)
         try:
             raiz = ET.parse(caminho).getroot()
             qtd = contar_clientes_xml(raiz)
-            bot.send_message(call.message.chat.id, f"📥 Relação de Clientes - Obra {numero}\nTOTAL: {qtd} clientes projetados")
+            bot.send_message(chat_id, f"📥 Relação de Clientes - Obra {numero}\nTOTAL: {qtd} clientes projetados")
         except Exception as e:
-            bot.send_message(call.message.chat.id, f"Não consegui gerar a relação: {e}")
+            bot.send_message(chat_id, f"Não consegui gerar a relação: {e}")
         return
+
+def receber_municipio(m):
+    nome = m.text.strip().lower()
+    lista = [d for d in ler_programacao() if nome in d["municipio"].lower()]
+    enviar_lista(m.chat.id, f"🏙️ Município: {m.text.strip()}", lista)
 
 if __name__ == "__main__":
     threading.Thread(target=lambda: app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))).start()
