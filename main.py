@@ -150,7 +150,7 @@ def buscar_por_data(data_procurada):
                 if nome == "apptnumber":
                     return limpar_numero(v)
                 return str(v).strip()
-            chave = pega("apptnumber")
+            chave = (pega("apptnumber"), pega("external_id"), pega("EQ_GI_obr_pep"))
             if chave in vistos:
                 continue
             vistos.add(chave)
@@ -180,7 +180,7 @@ def mostrar_lista(chat_id, resultados, titulo):
     texto += "--------------------"
     botoes = types.InlineKeyboardMarkup()
     for r in resultados:
-        botoes.row(types.InlineKeyboardButton(f"{r['nota']} | {r['pep']} | {r['id']}", callback_data=f"nota_{r['nota']}"))
+        botoes.row(types.InlineKeyboardButton(f"{r['nota']} | {r['id']}", callback_data=f"nota_{r['nota']}"))
     botoes.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="menu_voltar"))
     bot.send_message(chat_id, texto, reply_markup=botoes)
 
