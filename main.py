@@ -38,7 +38,6 @@ def menu_principal(chat_id, texto="👋 Olá! Escolha uma opção:"):
     botao.row(types.InlineKeyboardButton("🏙️ Por Município", callback_data="por_municipio"))
     bot.send_message(chat_id, texto, reply_markup=botao)
 
-# ---------- PLANILHA PROGRAMACAO ----------
 def ler_programacao():
     wb = load_workbook(ARQUIVO, data_only=True)
     ws = wb.active
@@ -56,7 +55,6 @@ def ler_programacao():
             if nome == "apptnumber":
                 return limpar_numero(v)
             return str(v).strip()
-        # pega equipe / municipio tentando varios nomes
         equipe = ""
         for n in ["Equipe", "EQUIPE", "equipe", "EQ_Equipe"]:
             if pega(n):
@@ -72,16 +70,7 @@ def ler_programacao():
             inicio = linha[10].date() if isinstance(linha[10], datetime) else entender_data(linha[10])
         if len(linha) > 11 and linha[11]:
             fim = linha[11].date() if isinstance(linha[11], datetime) else entender_data(linha[11])
-        linhas.append({
-            "id": pega("external_id"),
-            "nota": pega("apptnumber"),
-            "pep": pega("EQ_GI_obr_pep"),
-            "obs": pega("EQ_ObservacaoCriacao"),
-            "equipe": equipe,
-            "municipio": municipio,
-            "inicio": inicio,
-            "fim": fim if fim else inicio,
-        })
+        linhas.append({"id": pega("external_id"), "nota": pega("apptnumber"), "pep": pega("EQ_GI_obr_pep"), "obs": pega("EQ_ObservacaoCriacao"), "equipe": equipe, "municipio": municipio, "inicio": inicio, "fim": fim if fim else inicio})
     return linhas
 
 def buscar_dados_programacao(numero):
@@ -105,7 +94,6 @@ def enviar_lista(chat_id, titulo, lista):
     botoes.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
     bot.send_message(chat_id, texto, reply_markup=botoes)
 
-# ---------- XML / PLANILHA DA OBRA ----------
 def buscar_xml_obra(numero):
     numero_limpo = numero.strip().lstrip("0")
     arquivos = glob.glob("*.xml") + glob.glob("XML/*.xml") + glob.glob("**/*.xml", recursive=True)
@@ -132,7 +120,7 @@ def buscar_planilha_obra(numero):
     return None
 
 def contar_clientes_planilha(numero):
-    # Quant Cliente = clientes cadastrados na PLANILHA .xls da obra
+    # INDEPENDENTE DO XML - so precisa da planilha .xls
     caminho = buscar_planilha_obra(numero)
     if not caminho:
         return None
@@ -160,7 +148,8 @@ def contar_clientes_planilha(numero):
         return None
 
 def contar_clientes_xml(raiz):
-    # Clientes projetados = do XML
+    if raiz is None:
+        return None
     for el in raiz.iter():
         tag = el.tag.lower()
         if ("qtd" in tag or "quant" in tag or "total" in tag) and "cliente" in tag:
@@ -176,9 +165,8 @@ def contar_clientes_xml(raiz):
     for el in raiz.iter():
         if el.tag.lower().endswith("cliente"):
             total += 1
-    return total
+    return total if total else 0
 
-# ---------- COMANDOS ----------
 @bot.message_handler(commands=['start'])
 def start(m):
     menu_principal(m.chat.id)
@@ -202,44 +190,57 @@ def receber_nota(m):
 
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
-    caminho = buscar_xml_obra(numero)
-    if not caminho:
-        bot.send_message(chat_id, f"❌ Obra {numero} não encontrada nos XMLs.")
-        return
-    try:
-        raiz = ET.parse(caminho).getroot()
-        postes = raiz.findall(".//Postes/Poste")
-        trechos = raiz.findall(".//Trechos/Trecho")
-        total_postes = len(postes)
-        mt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
-        bt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
-        dados = buscar_dados_programacao(numero)
-        qtd_planilha = contar_clientes_planilha(numero)
-        qtd_xml = contar_clientes_xml(raiz)
-        qtd_txt = str(qtd_planilha) if qtd_planilha is not None else "—"
-        texto = (
-            f"🚧 Obra: {numero}\n"
-            f"Equipe: {dados['equipe']}\n"
-            f"Nota: {numero}\n"
-            f"PEP: {dados['pep']}\n"
-            f"Município: {dados['municipio']}\n"
-            f"Obs: {dados['obs']}\n"
-            f"Postes: MT: {mt_p} | BT: {bt_p} | Total: {total_postes}\n"
-            f"👥 Quant Cliente: {qtd_txt}\n"
-            f"👥 Clientes projetados: {qtd_xml}\n"
-            f"NOTA PROJ: {numero}"
-        )
-        botao = types.InlineKeyboardMarkup()
-        botao.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
-        botao.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
-                  types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
-        botao.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
-        botao.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
-        bot.send_message(chat_id, texto, reply_markup=botao)
-    except Exception as e:
-        bot.send_message(chat_id, f"Erro ao ler o XML: {e}")
+    # 1. Dados base SEMPRE da programacao.xlsx - nao depende do XML
+    dados = buscar_dados_programacao(numero)
+    # 2. Quant Cliente SEMPRE da planilha - nao depende do XML
+    qtd_planilha = contar_clientes_planilha(numero)
+    qtd_txt = str(qtd_planilha) if qtd_planilha is not None else "—"
+    # 3. Se tiver XML, preenche Postes e Clientes projetados. Se nao tiver, fica —
+    postes_txt = "MT: — | BT: — | Total: —"
+    qtd_xml_txt = "—"
+    lat = lon = None
+    caminho_xml = buscar_xml_obra(numero)
+    if caminho_xml:
+        try:
+            raiz = ET.parse(caminho_xml).getroot()
+            postes = raiz.findall(".//Postes/Poste")
+            trechos = raiz.findall(".//Trechos/Trecho")
+            total_postes = len(postes)
+            mt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
+            bt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
+            postes_txt = f"MT: {mt_p} | BT: {bt_p} | Total: {total_postes}"
+            qtd_xml = contar_clientes_xml(raiz)
+            qtd_xml_txt = str(qtd_xml) if qtd_xml is not None else "—"
+            if postes:
+                p = postes[0].find("Ponto")
+                if p is not None:
+                    try:
+                        lat = float(p.findtext("Lat"))
+                        lon = float(p.findtext("Long"))
+                    except:
+                        pass
+        except Exception as e:
+            print(f"Erro XML {numero}: {e}")
+    texto = (
+        f"🚧 Obra: {numero}\n"
+        f"Equipe: {dados['equipe']}\n"
+        f"Nota: {numero}\n"
+        f"PEP: {dados['pep']}\n"
+        f"Município: {dados['municipio']}\n"
+        f"Obs: {dados['obs']}\n"
+        f"Postes: {postes_txt}\n"
+        f"👥 Quant Cliente: {qtd_txt}\n"
+        f"👥 Clientes projetados: {qtd_xml_txt}\n"
+        f"NOTA PROJ: {numero}"
+    )
+    botao = types.InlineKeyboardMarkup()
+    botao.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
+    botao.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
+              types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
+    botao.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
+    botao.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
+    bot.send_message(chat_id, texto, reply_markup=botao)
 
-# ---------- BOTOES ----------
 @bot.callback_query_handler(func=lambda call: True)
 def botoes(call):
     dados = call.data
@@ -267,6 +268,9 @@ def botoes(call):
         return
     if dados.startswith("mapa_"):
         caminho = buscar_xml_obra(numero)
+        if not caminho:
+            bot.send_message(chat_id, "❌ Sem XML ainda, sem mapa.")
+            return
         try:
             raiz = ET.parse(caminho).getroot()
             postes = raiz.findall(".//Postes/Poste")
@@ -281,7 +285,7 @@ def botoes(call):
             with open(caminho, "rb") as f:
                 bot.send_document(chat_id, f, caption=f"📄 XML PROJ - Obra {numero}")
         else:
-            bot.send_message(chat_id, "❌ XML não encontrado.")
+            bot.send_message(chat_id, "❌ XML ainda não enviado.")
         return
     if dados.startswith("cad_"):
         caminho = f"{numero}.dwg"
@@ -296,6 +300,9 @@ def botoes(call):
         return
     if dados.startswith("relacao_"):
         caminho = buscar_xml_obra(numero)
+        if not caminho:
+            bot.send_message(chat_id, "❌ Sem XML ainda, sem relação.")
+            return
         try:
             raiz = ET.parse(caminho).getroot()
             qtd = contar_clientes_xml(raiz)
