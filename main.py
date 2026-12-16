@@ -31,12 +31,12 @@ def limpar_numero(v):
         return str(int(v))
     return str(v)
 
-def menu_principal(chat_id, texto="👋 Olá! Escolha uma opção:"):
+def menu_principal(chat_id, texto="👋 Olá!\n🔴 <b>BEM VINDO AO BOT\nDA EXPANSÃO NOROESTE</b>\nEscolha uma opção:"):
     botao = types.InlineKeyboardMarkup()
     botao.row(types.InlineKeyboardButton("📋 Programação de Hoje", callback_data="hoje"))
     botao.row(types.InlineKeyboardButton("🔍 Buscar Nota", callback_data="buscar_nota"))
     botao.row(types.InlineKeyboardButton("🏙️ Por Município", callback_data="por_municipio"))
-    bot.send_message(chat_id, texto, reply_markup=botao)
+    bot.send_message(chat_id, texto, reply_markup=botao, parse_mode="HTML")
 
 def ler_programacao():
     wb = load_workbook(ARQUIVO, data_only=True)
@@ -120,7 +120,6 @@ def buscar_planilha_obra(numero):
     return None
 
 def contar_clientes_planilha(numero):
-    # INDEPENDENTE DO XML - so precisa da planilha .xls
     caminho = buscar_planilha_obra(numero)
     if not caminho:
         return None
@@ -190,15 +189,11 @@ def receber_nota(m):
 
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
-    # 1. Dados base SEMPRE da programacao.xlsx - nao depende do XML
     dados = buscar_dados_programacao(numero)
-    # 2. Quant Cliente SEMPRE da planilha - nao depende do XML
     qtd_planilha = contar_clientes_planilha(numero)
     qtd_txt = str(qtd_planilha) if qtd_planilha is not None else "—"
-    # 3. Se tiver XML, preenche Postes e Clientes projetados. Se nao tiver, fica —
     postes_txt = "MT: — | BT: — | Total: —"
     qtd_xml_txt = "—"
-    lat = lon = None
     caminho_xml = buscar_xml_obra(numero)
     if caminho_xml:
         try:
@@ -211,14 +206,6 @@ def mostrar_nota(chat_id, numero):
             postes_txt = f"MT: {mt_p} | BT: {bt_p} | Total: {total_postes}"
             qtd_xml = contar_clientes_xml(raiz)
             qtd_xml_txt = str(qtd_xml) if qtd_xml is not None else "—"
-            if postes:
-                p = postes[0].find("Ponto")
-                if p is not None:
-                    try:
-                        lat = float(p.findtext("Lat"))
-                        lon = float(p.findtext("Long"))
-                    except:
-                        pass
         except Exception as e:
             print(f"Erro XML {numero}: {e}")
     texto = (
