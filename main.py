@@ -159,18 +159,24 @@ def carregar_base_clientes():
         print(f"Erro base clientes: {e}")
         return ([], {})
 
+def limpar_nota_proj(v):
+    s = str(v).strip()
+    if s.endswith(".0"):
+        s = s[:-2]
+    return s.lstrip("0")
+
 def buscar_clientes_por_nota(nota_selecionada):
     dados, idx = carregar_base_clientes()
-    nota_limpa = str(nota_selecionada).strip().lstrip("0")
-    # 1. A nota que vem do bot JÁ É a NOTA PROJ - puxa direto por ela
+    nota_limpa = limpar_nota_proj(nota_selecionada)
+    # 1. A nota que vem do bot JÁ É a NOTA PROJ
     notas_proj = []
     for d in dados:
-        proj_limpo = str(d["NOTA_PROJ"]).strip().lstrip("0")
+        proj_limpo = limpar_nota_proj(d["NOTA_PROJ"])
         if proj_limpo == nota_limpa and d["NOTA_PROJ"] not in notas_proj:
             notas_proj.append(d["NOTA_PROJ"])
     # 2. Se não achou como NOTA PROJ, tenta como NOTA do cliente (10...)
     if not notas_proj:
-        linhas_nota = [d for d in dados if str(d["NOTA"]).strip().lstrip("0") == nota_limpa]
+        linhas_nota = [d for d in dados if limpar_nota_proj(d["NOTA"]) == nota_limpa]
         for d in linhas_nota:
             if d["NOTA_PROJ"] and d["NOTA_PROJ"] not in notas_proj:
                 notas_proj.append(d["NOTA_PROJ"])
@@ -179,8 +185,9 @@ def buscar_clientes_por_nota(nota_selecionada):
     # 3. Puxa TODOS os clientes com a MESMA NOTA PROJ
     vistos = set()
     clientes = []
+    notas_proj_limpas = [limpar_nota_proj(x) for x in notas_proj]
     for d in dados:
-        if d["NOTA_PROJ"] in notas_proj:
+        if limpar_nota_proj(d["NOTA_PROJ"]) in notas_proj_limpas:
             chave = d["INSTALACAO"] or d["NOTA"]
             if chave in vistos:
                 continue
@@ -260,12 +267,9 @@ def mostrar_lista(chat_id, resultados, titulo):
 
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
-    # NOVO: Primeiro busca clientes pela NOTA PROJ, mesmo sem XML
     clientes_proj, notas_proj = buscar_clientes_por_nota(numero)
     qtd_proj = len(clientes_proj)
-
     caminho = buscar_xml_obra(numero)
-    # SE NÃO TEM XML, MAS TEM CLIENTES NA PLANILHA -> MOSTRA MESMO ASSIM
     if not caminho:
         if clientes_proj:
             primeiro = clientes_proj[0]
@@ -293,7 +297,6 @@ def mostrar_nota(chat_id, numero):
                 lat = float(p.findtext("Lat"))
                 lon = float(p.findtext("Long"))
         municipio = buscar_municipio(lat, lon) if lat and lon else ""
-        # Se não achou município pelo XML, pega da planilha
         if not municipio and clientes_proj:
             municipio = clientes_proj[0]["MUNICIPIO"]
         dados_planilha = {"id": "", "pep": "", "obs": ""}
