@@ -118,30 +118,28 @@ def buscar_quant_cliente(numero):
     except:
         return "—"
 
-# ===== BASE DE CLIENTES / NOTA PROJ =====
+# ===== BASE DE CLIENTES / NOTA PROJ - CORRIGIDO SEM read_only =====
 def carregar_base_clientes():
     global _cache_clientes
     if _cache_clientes is not None:
         return _cache_clientes
     try:
-        wb = load_workbook(ARQUIVO_CLIENTES, data_only=True, read_only=True)
+        # NÃO USA read_only=True - ele lia só 1 linha dessa planilha!
+        wb = load_workbook(ARQUIVO_CLIENTES, data_only=True)
         ws = wb.active
         linhas = list(ws.iter_rows(values_only=True))
-        # ACHA O CABECALHO SOZINHO - procura a linha que tem NOTA PROJ
         linha_cabecalho = -1
         idx = {}
         for i, linha in enumerate(linhas):
             if not linha:
                 continue
             textos = [str(c).strip().upper() if c else "" for c in linha]
-            if any("NOTA PROJ" in t for t in textos) and any("NOME_CLIENTE" in t or "NOME" in t for t in textos):
+            if any("NOTA PROJ" in t for t in textos):
                 linha_cabecalho = i
                 idx = {str(c).strip(): j for j, c in enumerate(linha) if c}
-                print(f"Cabecalho achado na linha {i+1}: {idx}")
                 break
         if linha_cabecalho == -1:
-            print("ERRO: Cabecalho NOTA PROJ nao achado na planilha!")
-            print(f"Primeiras 5 linhas: {linhas[:5]}")
+            print("ERRO: Cabecalho NOTA PROJ nao achado!")
             return ([], {})
         dados = []
         for linha in linhas[linha_cabecalho+1:]:
