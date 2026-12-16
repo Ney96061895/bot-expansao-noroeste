@@ -2,7 +2,6 @@ import os
 import glob
 import threading
 import urllib.request
-import urllib.parse
 import json
 import xml.etree.ElementTree as ET
 import telebot
@@ -15,6 +14,7 @@ TOKEN = os.getenv("TOKEN")
 bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
 ARQUIVO = "programacao.xlsx"
+_cache_municipio = {}
 
 @app.route('/')
 def home():
@@ -48,6 +48,42 @@ def buscar_municipio(lat, lon):
             return dados.get("display_name", "").split(",")[0]
     except Exception:
         return ""
+
+def buscar_xml_obra(numero):
+    numero_limpo = str(numero).strip().lstrip("0")
+    arquivos = glob.glob("*.xml") + glob.glob("XML/*.xml") + glob.glob("**/*.xml", recursive=True)
+    for caminho in arquivos:
+        if numero_limpo in os.path.basename(caminho):
+            return caminho
+        try:
+            raiz = ET.parse(caminho).getroot()
+            nome = raiz.findtext("Nome") or ""
+            if numero_limpo in nome.lstrip("0"):
+                return caminho
+        except:
+            pass
+    return None
+
+def buscar_municipio_por_nota(numero):
+    numero = str(numero).strip()
+    if numero in _cache_municipio:
+        return _cache_municipio[numero]
+    municipio = ""
+    try:
+        caminho = buscar_xml_obra(numero)
+        if caminho:
+            raiz = ET.parse(caminho).getroot()
+            postes = raiz.findall(".//Postes/Poste")
+            if postes:
+                p = postes[0].find("Ponto")
+                if p is not None:
+                    lat = float(p.findtext("Lat"))
+                    lon = float(p.findtext("Long"))
+                    municipio = buscar_municipio(lat, lon)
+    except Exception:
+        municipio = ""
+    _cache_municipio[numero] = municipio
+    return municipio
 
 def buscar_por_data(data_procurada):
     wb = load_workbook(ARQUIVO)
@@ -88,7 +124,10 @@ def buscar_por_data(data_procurada):
             if chave in vistos:
                 continue
             vistos.add(chave)
-            s = f"🆔 ID: {pega('external_id')}\n🔹 Nota: {pega('apptnumber')}\n🏗️ Pep: {pega('EQ_GI_obr_pep')}\n📝 Obs: {pega('EQ_ObservacaoCriacao')}"
+            municipio = buscar_municipio_por_nota(pega("apptnumber"))
+            if not municipio:
+                municipio = pega("EQ_ObservacaoCriacao")
+            s = f"🆔 ID: {pega('external_id')}\n🔹 Nota: {pega('apptnumber')}\n🏗️ Pep: {pega('EQ_GI_obr_pep')}\n🏙️ Município: {municipio}"
             resultados.append(s)
     return resultados
 
@@ -120,21 +159,6 @@ def receber_data(m):
         if num:
             botoes.row(types.InlineKeyboardButton(f"Nota {num}", callback_data=f"nota_{num}"))
     bot.reply_to(m, texto, reply_markup=botoes)
-
-def buscar_xml_obra(numero):
-    numero_limpo = numero.strip().lstrip("0")
-    arquivos = glob.glob("*.xml") + glob.glob("XML/*.xml") + glob.glob("**/*.xml", recursive=True)
-    for caminho in arquivos:
-        if numero_limpo in os.path.basename(caminho):
-            return caminho
-        try:
-            raiz = ET.parse(caminho).getroot()
-            nome = raiz.findtext("Nome") or ""
-            if numero_limpo in nome.lstrip("0"):
-                return caminho
-        except:
-            pass
-    return None
 
 @bot.message_handler(commands=['nota'])
 def pedir_nota(m):
