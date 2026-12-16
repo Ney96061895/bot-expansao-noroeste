@@ -163,11 +163,11 @@ def botoes_nota(call):
     numero = dados.split("_")[-1]
     bot.answer_callback_query(call.id)
     if dados.startswith("nota_"):
-    fake = type("obj", (), {})()
-    fake.text = numero
-    fake.chat = call.message.chat
-    receber_nota(fake)
-    return
+        fake = type("obj", (), {})()
+        fake.text = numero
+        fake.chat = call.message.chat
+        receber_nota(fake)
+        return
 
     if dados.startswith("xmlproj_"):
         caminho = buscar_xml_obra(numero)
