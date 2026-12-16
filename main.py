@@ -1,6 +1,7 @@
 import os
 import glob
 import threading
+import re
 import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
@@ -166,6 +167,39 @@ def contar_clientes_xml(raiz):
             total += 1
     return total if total else 0
 
+# --- NOVO: Equipe e Municipio do XML ---
+def extrair_equipe_municipio_xml(raiz):
+    equipe = ""
+    municipio = ""
+    estado = ""
+    for el in raiz.iter():
+        tag = (el.tag or "").lower()
+        txt = (el.text or "").strip()
+        if txt:
+            if not equipe and ("equipe" in tag or "prefixo" in tag or "turma" in tag):
+                equipe = txt
+            if not municipio and ("municipio" in tag or "município" in tag or "cidade" in tag or tag == "mun"):
+                municipio = txt
+            if not estado and ("estado" in tag or tag == "uf"):
+                estado = txt
+    # Fallback Equipe: qualquer texto no formato MA-PHO-O302M
+    if not equipe:
+        for el in raiz.iter():
+            txt = (el.text or "").strip()
+            if re.match(r"^MA-[A-Z]+-[A-Z0-9]+$", txt):
+                equipe = txt
+                break
+            for v in el.attrib.values():
+                if isinstance(v, str) and re.match(r"^MA-[A-Z]+-[A-Z0-9]+$", v.strip()):
+                    equipe = v.strip()
+                    break
+            if equipe:
+                break
+    # Se achou Municipio e Estado separados, junta: Matinha - Maranhão
+    if municipio and estado and "-" not in municipio and estado.lower() not in municipio.lower():
+        municipio = f"{municipio} - {estado}"
+    return equipe, municipio
+
 @bot.message_handler(commands=['start'])
 def start(m):
     menu_principal(m.chat.id)
@@ -206,6 +240,12 @@ def mostrar_nota(chat_id, numero):
             postes_txt = f"MT: {mt_p} | BT: {bt_p} | Total: {total_postes}"
             qtd_xml = contar_clientes_xml(raiz)
             qtd_xml_txt = str(qtd_xml) if qtd_xml is not None else "—"
+            # --- NOVO: Equipe e Municipio do XML sobrescrevem os da planilha ---
+            equipe_xml, municipio_xml = extrair_equipe_municipio_xml(raiz)
+            if equipe_xml:
+                dados['equipe'] = equipe_xml
+            if municipio_xml:
+                dados['municipio'] = municipio_xml
         except Exception as e:
             print(f"Erro XML {numero}: {e}")
     texto = (
@@ -237,72 +277,4 @@ def botoes(call):
         menu_principal(chat_id)
         return
     if dados == "hoje":
-        hoje = date.today()
-        lista = [d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"] <= hoje <= d["fim"]]
-        enviar_lista(chat_id, f"📋 Programação de {hoje.strftime('%d/%m/%y')}", lista)
-        return
-    if dados == "buscar_nota":
-        msg = bot.send_message(chat_id, "Informe a nota / obra:")
-        bot.register_next_step_handler(msg, receber_nota)
-        return
-    if dados == "por_municipio":
-        msg = bot.send_message(chat_id, "Informe o município:\nExemplo: Matinha")
-        bot.register_next_step_handler(msg, receber_municipio)
-        return
-    numero = dados.split("_")[-1]
-    if dados.startswith("nota_"):
-        mostrar_nota(chat_id, numero)
-        return
-    if dados.startswith("mapa_"):
-        caminho = buscar_xml_obra(numero)
-        if not caminho:
-            bot.send_message(chat_id, "❌ Sem XML ainda, sem mapa.")
-            return
-        try:
-            raiz = ET.parse(caminho).getroot()
-            postes = raiz.findall(".//Postes/Poste")
-            p = postes[0].find("Ponto")
-            bot.send_location(chat_id, float(p.findtext("Lat")), float(p.findtext("Long")))
-        except Exception as e:
-            bot.send_message(chat_id, f"Não consegui abrir o mapa: {e}")
-        return
-    if dados.startswith("xmlproj_"):
-        caminho = buscar_xml_obra(numero)
-        if caminho:
-            with open(caminho, "rb") as f:
-                bot.send_document(chat_id, f, caption=f"📄 XML PROJ - Obra {numero}")
-        else:
-            bot.send_message(chat_id, "❌ XML ainda não enviado.")
-        return
-    if dados.startswith("cad_"):
-        caminho = f"{numero}.dwg"
-        if not os.path.exists(caminho):
-            achados = [c for c in glob.glob("*.dwg") + glob.glob("**/*.dwg", recursive=True) if numero.lstrip("0") in os.path.basename(c)]
-            caminho = achados[0] if achados else caminho
-        if os.path.exists(caminho):
-            with open(caminho, "rb") as f:
-                bot.send_document(chat_id, f, caption=f"CAD - Obra {numero}")
-        else:
-            bot.send_message(chat_id, "❌ CAD não encontrado.")
-        return
-    if dados.startswith("relacao_"):
-        caminho = buscar_xml_obra(numero)
-        if not caminho:
-            bot.send_message(chat_id, "❌ Sem XML ainda, sem relação.")
-            return
-        try:
-            raiz = ET.parse(caminho).getroot()
-            qtd = contar_clientes_xml(raiz)
-            bot.send_message(chat_id, f"📥 Relação de Clientes - Obra {numero}\nTOTAL: {qtd} clientes projetados")
-        except Exception as e:
-            bot.send_message(chat_id, f"Não consegui gerar a relação: {e}")
-        return
-
-def receber_municipio(m):
-    nome = m.text.strip().lower()
-    lista = [d for d in ler_programacao() if nome in d["municipio"].lower()]
-    enviar_lista(m.chat.id, f"🏙️ Município: {m.text.strip()}", lista)
-
-if __name__ == "__main__":
-    threading.Thread(target=lambda: app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))).start()
-    bot.infinity_polling()
+        hoje =
