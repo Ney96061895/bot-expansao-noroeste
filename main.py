@@ -66,7 +66,7 @@ def buscar_por_data(data_procurada):
             if chave in vistos:
                 continue
             vistos.add(chave)
-            resultados.append(f"🔹 {pega('external_id')}\nAppt: {pega('apptnumber')}\nPEP: {pega('EQ_GI_obr_pep')}\nObs: {pega('EQ_ObservacaoCriacao')}")
+            s: {pega('EQ_ObservacaoCriacao')}")
     return resultados
 
 @bot.message_handler(commands=['start'])
@@ -90,7 +90,7 @@ def receber_data(m):
     texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n---\n\n".join(resultados)
     botoes = types.InlineKeyboardMarkup()
 for r in resultados:
-    num = str(r.get("Appt", "")).strip()
+     num = str(r).split("|")[1].strip() if "|" in str(r) else ""
     if num:
         botoes.row(types.InlineKeyboardButton(f"Nota {num}", callback_data=f"nota_{num}"))
 
