@@ -64,6 +64,20 @@ def buscar_xml_obra(numero):
             pass
     return None
 
+def buscar_arquivo(numero, pastas, extensoes):
+    numero_limpo = str(numero).strip()
+    for pasta in pastas:
+        for ext in extensoes:
+            caminho = os.path.join(pasta, f"{numero_limpo}{ext}") if pasta else f"{numero_limpo}{ext}"
+            if os.path.exists(caminho):
+                return caminho
+    for pasta in pastas:
+        padrao = os.path.join(pasta, "*") if pasta else "*"
+        for caminho in glob.glob(padrao):
+            if numero_limpo in os.path.basename(caminho) and any(caminho.lower().endswith(e) for e in extensoes):
+                return caminho
+    return None
+
 def buscar_municipio_por_nota(numero):
     numero = str(numero).strip()
     if numero in _cache_municipio:
@@ -149,7 +163,7 @@ def receber_data(m):
     if not resultados:
         bot.reply_to(m, f"Nenhuma programação encontrada para {data.strftime('%d/%m/%y')} 😕")
         return
-    texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n----------------------------------------\n\n".join(resultados) + "\n\n----------------------------------------"
+    texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n----------------------------------------\n\n".join(resultados) + "\n\n----------------------------------------\n\n👋 Bem vindo a Noroeste, selecione a nota de destino."
     botoes = types.InlineKeyboardMarkup()
     for r in resultados:
         num = ""
@@ -188,12 +202,11 @@ def mostrar_nota(chat_id, numero):
         linha_municipio = f"\n🏙️ Município: {municipio}" if municipio else ""
         texto = f"🚧 Obra: {numero}\n📍 Coordenadas: {lat:.4f}, {lon:.4f}{linha_municipio}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}"
         botao = types.InlineKeyboardMarkup()
-        botao.row(types.InlineKeyboardButton("📄 XML PROJ", callback_data=f"xmlproj_{numero}"),
-                  types.InlineKeyboardButton("📄 XML Tombamento", callback_data=f"xmltomb_{numero}"))
+        botao.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
+                  types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
         botao.row(types.InlineKeyboardButton("📊 Baixar Planilha", callback_data=f"planilha_{numero}"),
-                  types.InlineKeyboardButton("📐 Baixar CAD", callback_data=f"cad_{numero}"))
-        botao.row(types.InlineKeyboardButton("📏 Ver Metragem", callback_data=f"metragem_{numero}"),
-                  types.InlineKeyboardButton("📚 Normas", callback_data=f"normas_{numero}"))
+                  types.InlineKeyboardButton("📏 Ver Metragem", callback_data=f"metragem_{numero}"))
+        botao.row(types.InlineKeyboardButton("📚 Normas", callback_data=f"normas_{numero}"))
         bot.send_message(chat_id, texto, reply_markup=botao)
         if lat and lon:
             bot.send_location(chat_id, lat, lon)
@@ -218,30 +231,33 @@ def botoes_nota(call):
         caminho = buscar_xml_obra(numero)
         if caminho:
             with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"📄 XML PROJ - Obra {numero}")
+                bot.send_document(call.message.chat.id, f, caption=f"📄 XML - Obra {numero}")
         else:
-            bot.send_message(call.message.chat.id, "❌ XML não encontrado.")
+            bot.send_message(call.message.chat.id, "❌ XML não encontrado na pasta XML.")
         return
     if dados.startswith("xmltomb_"):
-        bot.send_message(call.message.chat.id, f"📄 XML Tombamento da obra {numero} ainda não foi enviado.\nSuba o arquivo {numero}_tombamento.xml na pasta XML que eu mando aqui!")
+        caminho = buscar_arquivo(numero, ["XML", "XML_TOMBAMENTO", ""], [".xml"])
+        if caminho and "tomb" in os.path.basename(caminho).lower():
+            with open(caminho, "rb") as f:
+                bot.send_document(call.message.chat.id, f, caption=f"📄 XML Tombamento - Obra {numero}")
+        else:
+            bot.send_message(call.message.chat.id, f"📄 XML Tombamento da obra {numero} ainda não foi enviado.\nSuba o arquivo {numero}_tombamento.xml na pasta XML que eu mando aqui!")
         return
     if dados.startswith("planilha_"):
-        caminho = f"{numero}.xls"
-        if not os.path.exists(caminho):
-            caminho = f"{numero}.xlsx"
-        if os.path.exists(caminho):
+        caminho = buscar_arquivo(numero, ["PLANILHAS", "PLANILHA", "XLS", ""], [".xls", ".xlsx"])
+        if caminho:
             with open(caminho, "rb") as f:
                 bot.send_document(call.message.chat.id, f, caption=f"Planilha - Obra {numero}")
         else:
-            bot.send_message(call.message.chat.id, "❌ Planilha não encontrada.")
+            bot.send_message(call.message.chat.id, "❌ Planilha não encontrada na pasta PLANILHAS.")
         return
     elif dados.startswith("cad_"):
-        caminho = f"{numero}.dwg"
-        if os.path.exists(caminho):
+        caminho = buscar_arquivo(numero, ["CAD", "DWG", ""], [".dwg"])
+        if caminho:
             with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"CAD - Obra {numero}")
+                bot.send_document(call.message.chat.id, f, caption=f"CAD DWG - Obra {numero}")
         else:
-            bot.send_message(call.message.chat.id, "❌ CAD não encontrado.")
+            bot.send_message(call.message.chat.id, "❌ DWG não encontrado na pasta CAD.")
         return
     if dados.startswith("metragem_"):
         caminho = buscar_xml_obra(numero)
