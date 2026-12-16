@@ -127,17 +127,31 @@ def carregar_base_clientes():
         wb = load_workbook(ARQUIVO_CLIENTES, data_only=True, read_only=True)
         ws = wb.active
         linhas = list(ws.iter_rows(values_only=True))
-        cabecalho = [str(c).strip() if c else "" for c in linhas[2]]
-        idx = {nome: i for i, nome in enumerate(cabecalho) if nome}
+        # ACHA O CABECALHO SOZINHO - procura a linha que tem NOTA PROJ
+        linha_cabecalho = -1
+        idx = {}
+        for i, linha in enumerate(linhas):
+            if not linha:
+                continue
+            textos = [str(c).strip().upper() if c else "" for c in linha]
+            if any("NOTA PROJ" in t for t in textos) and any("NOME_CLIENTE" in t or "NOME" in t for t in textos):
+                linha_cabecalho = i
+                idx = {str(c).strip(): j for j, c in enumerate(linha) if c}
+                print(f"Cabecalho achado na linha {i+1}: {idx}")
+                break
+        if linha_cabecalho == -1:
+            print("ERRO: Cabecalho NOTA PROJ nao achado na planilha!")
+            print(f"Primeiras 5 linhas: {linhas[:5]}")
+            return ([], {})
         dados = []
-        for linha in linhas[3:]:
+        for linha in linhas[linha_cabecalho+1:]:
             if not linha or linha[idx.get("NOTA", 0)] is None:
                 continue
             def pega(nome):
-                i = idx.get(nome)
-                if i is None or i >= len(linha):
+                j = idx.get(nome)
+                if j is None or j >= len(linha):
                     return ""
-                v = linha[i]
+                v = linha[j]
                 if v is None:
                     return ""
                 return str(v).strip()
@@ -153,6 +167,7 @@ def carregar_base_clientes():
                 "QTD_POSTE": pega("QTD POSTE FINAL"),
                 "QTD_TRAFOS": pega("QTD TRAFOS FINAL"),
             })
+        print(f"Planilha carregada: {len(dados)} clientes")
         _cache_clientes = (dados, idx)
         return _cache_clientes
     except Exception as e:
