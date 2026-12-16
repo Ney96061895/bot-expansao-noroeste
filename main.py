@@ -8,7 +8,7 @@ import telebot
 from telebot import types
 from flask import Flask
 from openpyxl import load_workbook
-from datetime import datetime
+from datetime import datetime, date
 
 TOKEN = os.getenv("TOKEN")
 bot = telebot.TeleBot(TOKEN)
@@ -99,6 +99,24 @@ def buscar_municipio_por_nota(numero):
     _cache_municipio[numero] = municipio
     return municipio
 
+def buscar_quant_cliente(numero):
+    # Por enquanto conta clientes dentro do XML
+    # Na proxima parte vamos trocar pela comparacao das 2 planilhas
+    try:
+        caminho = buscar_xml_obra(numero)
+        if not caminho:
+            return "—"
+        raiz = ET.parse(caminho).getroot()
+        clientes = raiz.findall(".//Clientes/Cliente")
+        if clientes:
+            return str(len(clientes))
+        clientes2 = raiz.findall(".//Cliente")
+        if clientes2:
+            return str(len(clientes2))
+        return "—"
+    except:
+        return "—"
+
 def buscar_por_data(data_procurada):
     wb = load_workbook(ARQUIVO)
     ws = wb.active
@@ -141,43 +159,29 @@ def buscar_por_data(data_procurada):
             municipio = buscar_municipio_por_nota(pega("apptnumber"))
             if not municipio:
                 municipio = pega("EQ_ObservacaoCriacao")
-            s = f"🆔 ID: {pega('external_id')}\n🔹 Nota: {pega('apptnumber')}\n🏗️ Pep: {pega('EQ_GI_obr_pep')}\n🏙️ Município: {municipio}"
-            resultados.append(s)
+            resultados.append({
+                "id": pega("external_id"),
+                "nota": pega("apptnumber"),
+                "pep": pega("EQ_GI_obr_pep"),
+                "obs": pega("EQ_ObservacaoCriacao"),
+                "municipio": municipio
+            })
     return resultados
 
-@bot.message_handler(commands=['start'])
-def start(m):
-    bot.reply_to(m, "Olá! 👋\nManda /programacao para ver a programação por data.")
+def menu_principal():
+    botoes = types.InlineKeyboardMarkup()
+    botoes.row(types.InlineKeyboardButton("📋 Programação de Hoje", callback_data="menu_hoje"))
+    botoes.row(types.InlineKeyboardButton("🔍 Buscar Nota", callback_data="menu_buscar"))
+    botoes.row(types.InlineKeyboardButton("🏙️ Por Município", callback_data="menu_municipio"))
+    return botoes
 
-@bot.message_handler(commands=['programacao'])
-def pedir_data(m):
-    msg = bot.reply_to(m, "Informe a data! 📅\nExemplo: 16/12/26")
-    bot.register_next_step_handler(msg, receber_data)
-
-def receber_data(m):
-    data = entender_data(m.text)
-    if not data:
-        bot.reply_to(m, "Data inválida! 😅\nManda assim: 16/12/26\nTenta de novo com /programacao")
-        return
-    resultados = buscar_por_data(data)
-    if not resultados:
-        bot.reply_to(m, f"Nenhuma programação encontrada para {data.strftime('%d/%m/%y')} 😕")
-        return
-    texto = f"📋 Programação de {data.strftime('%d/%m/%y')} - Total: {len(resultados)}\n\n" + "\n\n----------------------------------------\n\n".join(resultados) + "\n\n----------------------------------------\n\n👋 Bem vindo a Noroeste, selecione a nota de destino."
+def mostrar_lista(chat_id, resultados, titulo):
+    texto = f"{titulo}\nTotal: {len(resultados)}"
     botoes = types.InlineKeyboardMarkup()
     for r in resultados:
-        num = ""
-        for linha_txt in str(r).split("\n"):
-            if "Nota:" in linha_txt:
-                num = linha_txt.split("Nota:")[-1].strip()
-        if num:
-            botoes.row(types.InlineKeyboardButton(f"Nota {num}", callback_data=f"nota_{num}"))
-    bot.reply_to(m, texto, reply_markup=botoes)
-
-@bot.message_handler(commands=['nota'])
-def pedir_nota(m):
-    msg = bot.reply_to(m, "Informe a nota / obra:")
-    bot.register_next_step_handler(msg, receber_nota)
+        botoes.row(types.InlineKeyboardButton(f"Nota {r['nota']}", callback_data=f"nota_{r['nota']}"))
+    botoes.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="menu_voltar"))
+    bot.send_message(chat_id, texto, reply_markup=botoes)
 
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
@@ -199,19 +203,56 @@ def mostrar_nota(chat_id, numero):
                 lat = float(p.findtext("Lat"))
                 lon = float(p.findtext("Long"))
         municipio = buscar_municipio(lat, lon) if lat and lon else ""
-        linha_municipio = f"\n🏙️ Município: {municipio}" if municipio else ""
-        texto = f"🚧 Obra: {numero}\n📍 Coordenadas: {lat:.4f}, {lon:.4f}{linha_municipio}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}"
+        # Pega ID, PEP, Obs da planilha
+        dados_planilha = {"id": "", "pep": "", "obs": ""}
+        try:
+            wb = load_workbook(ARQUIVO)
+            ws = wb.active
+            cabecalho = [c.value for c in next(ws.iter_rows(min_row=1, max_row=1))]
+            idx = {nome: i for i, nome in enumerate(cabecalho) if nome}
+            for linha in ws.iter_rows(min_row=2, values_only=True):
+                def pega2(nome):
+                    i = idx.get(nome)
+                    if i is None or i >= len(linha):
+                        return ""
+                    v = linha[i]
+                    if v is None:
+                        return ""
+                    if nome == "apptnumber":
+                        return limpar_numero(v)
+                    return str(v).strip()
+                if pega2("apptnumber") == numero or pega2("apptnumber").lstrip("0") == numero.lstrip("0"):
+                    dados_planilha = {"id": pega2("external_id"), "pep": pega2("EQ_GI_obr_pep"), "obs": pega2("EQ_ObservacaoCriacao")}
+                    break
+        except:
+            pass
+        quant = buscar_quant_cliente(numero)
+        texto = f"🚧 OBRA {numero}\n🆔 ID: {dados_planilha['id']}\n🔹 Nota: {numero}\n🏗️ PEP: {dados_planilha['pep']}\n🏙️ Município: {municipio}\n📝 Obs: {dados_planilha['obs']}\n🏗️ Postes: MT: {mt} | BT: {bt} | Total: {total}\n👥 Quant Cliente: {quant}"
         botao = types.InlineKeyboardMarkup()
+        botao.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
         botao.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
                   types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
-        botao.row(types.InlineKeyboardButton("📊 Baixar Planilha", callback_data=f"planilha_{numero}"),
-                  types.InlineKeyboardButton("📏 Ver Metragem", callback_data=f"metragem_{numero}"))
-        botao.row(types.InlineKeyboardButton("📚 Normas", callback_data=f"normas_{numero}"))
+        botao.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="menu_voltar"))
         bot.send_message(chat_id, texto, reply_markup=botao)
-        if lat and lon:
-            bot.send_location(chat_id, lat, lon)
     except Exception as e:
         bot.send_message(chat_id, f"Erro ao ler o XML: {e}")
+
+@bot.message_handler(commands=['start'])
+def start(m):
+    bot.reply_to(m, "👋 Bem vindo a Noroeste!\nO que você quer fazer?", reply_markup=menu_principal())
+
+@bot.message_handler(commands=['programacao', 'nota'])
+def atalhos(m):
+    if m.text.startswith("/nota"):
+        msg = bot.reply_to(m, "Informe a nota / obra:")
+        bot.register_next_step_handler(msg, receber_nota)
+    else:
+        hoje = date.today()
+        resultados = buscar_por_data(hoje)
+        if not resultados:
+            bot.reply_to(m, f"Nenhuma programação para hoje {hoje.strftime('%d/%m/%y')} 😕", reply_markup=menu_principal())
+            return
+        mostrar_lista(m.chat.id, resultados, f"📋 Programação de hoje - {hoje.strftime('%d/%m/%y')}")
 
 def receber_nota(m):
     numero = m.text.strip()
@@ -220,63 +261,83 @@ def receber_nota(m):
     mostrar_nota(m.chat.id, numero)
 
 @bot.callback_query_handler(func=lambda call: True)
-def botoes_nota(call):
+def botoes(call):
     dados = call.data
-    numero = dados.split("_")[-1]
     bot.answer_callback_query(call.id)
+    if dados == "menu_voltar":
+        bot.send_message(call.message.chat.id, "👋 Bem vindo a Noroeste!\nO que você quer fazer?", reply_markup=menu_principal())
+        return
+    if dados == "menu_hoje":
+        hoje = date.today()
+        resultados = buscar_por_data(hoje)
+        if not resultados:
+            bot.send_message(call.message.chat.id, f"Nenhuma programação para hoje {hoje.strftime('%d/%m/%y')} 😕")
+            return
+        mostrar_lista(call.message.chat.id, resultados, f"📋 Programação de hoje - {hoje.strftime('%d/%m/%y')}")
+        return
+    if dados == "menu_buscar":
+        msg = bot.send_message(call.message.chat.id, "Informe a nota / obra:")
+        bot.register_next_step_handler(msg, receber_nota)
+        return
+    if dados == "menu_municipio":
+        hoje = date.today()
+        resultados = buscar_por_data(hoje)
+        municipios = {}
+        for r in resultados:
+            mun = r["municipio"] or "Sem município"
+            municipios.setdefault(mun, []).append(r)
+        if not municipios:
+            bot.send_message(call.message.chat.id, "Nenhuma programação para hoje.")
+            return
+        botoes = types.InlineKeyboardMarkup()
+        for mun, lista in municipios.items():
+            botoes.row(types.InlineKeyboardButton(f"{mun} - {len(lista)} obras", callback_data=f"mun_{mun}"))
+        botoes.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="menu_voltar"))
+        bot.send_message(call.message.chat.id, "🏙️ Escolha o município:", reply_markup=botoes)
+        return
+    if dados.startswith("mun_"):
+        mun_escolhido = dados.replace("mun_", "", 1)
+        hoje = date.today()
+        resultados = [r for r in buscar_por_data(hoje) if (r["municipio"] or "Sem município") == mun_escolhido]
+        mostrar_lista(call.message.chat.id, resultados, f"🏙️ {mun_escolhido}")
+        return
     if dados.startswith("nota_"):
+        numero = dados.split("_")[-1]
         mostrar_nota(call.message.chat.id, numero)
         return
+    if dados.startswith("mapa_"):
+        numero = dados.split("_")[-1]
+        caminho = buscar_xml_obra(numero)
+        try:
+            raiz = ET.parse(caminho).getroot()
+            postes = raiz.findall(".//Postes/Poste")
+            if postes:
+                p = postes[0].find("Ponto")
+                lat = float(p.findtext("Lat"))
+                lon = float(p.findtext("Long"))
+                bot.send_location(call.message.chat.id, lat, lon)
+            else:
+                bot.send_message(call.message.chat.id, "❌ Sem coordenadas.")
+        except Exception as e:
+            bot.send_message(call.message.chat.id, f"Erro no mapa: {e}")
+        return
     if dados.startswith("xmlproj_"):
+        numero = dados.split("_")[-1]
         caminho = buscar_xml_obra(numero)
         if caminho:
             with open(caminho, "rb") as f:
                 bot.send_document(call.message.chat.id, f, caption=f"📄 XML - Obra {numero}")
         else:
-            bot.send_message(call.message.chat.id, "❌ XML não encontrado na pasta XML.")
+            bot.send_message(call.message.chat.id, "❌ XML não encontrado.")
         return
-    if dados.startswith("xmltomb_"):
-        caminho = buscar_arquivo(numero, ["XML", "XML_TOMBAMENTO", ""], [".xml"])
-        if caminho and "tomb" in os.path.basename(caminho).lower():
-            with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"📄 XML Tombamento - Obra {numero}")
-        else:
-            bot.send_message(call.message.chat.id, f"📄 XML Tombamento da obra {numero} ainda não foi enviado.\nSuba o arquivo {numero}_tombamento.xml na pasta XML que eu mando aqui!")
-        return
-    if dados.startswith("planilha_"):
-        caminho = buscar_arquivo(numero, ["PLANILHAS", "PLANILHA", "XLS", ""], [".xls", ".xlsx"])
-        if caminho:
-            with open(caminho, "rb") as f:
-                bot.send_document(call.message.chat.id, f, caption=f"Planilha - Obra {numero}")
-        else:
-            bot.send_message(call.message.chat.id, "❌ Planilha não encontrada na pasta PLANILHAS.")
-        return
-    elif dados.startswith("cad_"):
+    if dados.startswith("cad_"):
+        numero = dados.split("_")[-1]
         caminho = buscar_arquivo(numero, ["CAD", "DWG", ""], [".dwg"])
         if caminho:
             with open(caminho, "rb") as f:
                 bot.send_document(call.message.chat.id, f, caption=f"CAD DWG - Obra {numero}")
         else:
             bot.send_message(call.message.chat.id, "❌ DWG não encontrado na pasta CAD.")
-        return
-    if dados.startswith("metragem_"):
-        caminho = buscar_xml_obra(numero)
-        try:
-            raiz = ET.parse(caminho).getroot()
-            trechos = raiz.findall(".//Trechos/Trecho")
-            total_m = 0
-            for t in trechos:
-                comp = t.findtext("Comp") or t.findtext("Comprimento") or "0"
-                try:
-                    total_m += float(comp)
-                except:
-                    pass
-            bot.send_message(call.message.chat.id, f"📏 Metragem obra {numero}:\nTrechos: {len(trechos)}\nComprimento total: {total_m:.1f} m")
-        except Exception as e:
-            bot.send_message(call.message.chat.id, f"Não consegui calcular a metragem: {e}")
-        return
-    if dados.startswith("normas_"):
-        bot.send_message(call.message.chat.id, "📚 Normas:\n- NBR 15688\n- ND 2.1 Equatorial\n- Mantenha distância de segurança da rede MT!")
         return
 
 if __name__ == "__main__":
