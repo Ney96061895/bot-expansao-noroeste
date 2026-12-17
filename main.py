@@ -60,12 +60,12 @@ def buscar_clientes(numero):
  numero=str(numero).strip().lstrip("0"); clientes=[]
  # AZ=51 nota Y=24 nome P=15 endereco N=13 municipio T=19 conta CC=80 telefone
  arqs=glob.glob("*.xlsx")+glob.glob("**/*.xlsx",recursive=True)
- arqs.sort(key=lambda c:0 if "Base de Projetos" in c else 1)
  for caminho in arqs:
   if "programacao" in caminho.lower(): continue
   try: wb=load_workbook(caminho,read_only=True,data_only=True)
   except: continue
   for ws in wb.worksheets:
+   ws.reset_dimensions()
    for linha in ws.iter_rows(min_row=2,values_only=True):
     if not linha or len(linha)<=51 or linha[51] in (None,""): continue
     if re.sub(r"\D","",str(linha[51]).split(".")[0]).lstrip("0")!=numero: continue
