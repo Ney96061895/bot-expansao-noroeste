@@ -35,7 +35,12 @@ def ler_programacao():
   if len(linha)>10 and linha[10]: ini=linha[10].date() if isinstance(linha[10],datetime) else entender_data(linha[10])
   if len(linha)>11 and linha[11]: fim=linha[11].date() if isinstance(linha[11],datetime) else entender_data(linha[11])
   linhas.append({"id":pega("external_id"),"nota":pega("apptnumber"),"pep":pega("EQ_GI_obr_pep"),"obs":pega("EQ_ObservacaoCriacao"),"equipe":equipe,"municipio":mun,"inicio":ini,"fim":fim or ini})
- return linhas
+ vistos=set(); unicas=[]
+ for d in linhas:
+  chave=d["nota"].strip().lstrip("0")
+  if not chave or chave in vistos: continue
+  vistos.add(chave); unicas.append(d)
+ return unicas
 def dados_prog(numero):
  for d in ler_programacao():
   if d["nota"].lstrip("0")==str(numero).strip().lstrip("0"): return d
