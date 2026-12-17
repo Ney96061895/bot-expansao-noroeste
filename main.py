@@ -2,11 +2,12 @@ import os
 import glob
 import threading
 import re
+import io
 import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
 from flask import Flask
-from openpyxl import load_workbook
+from openpyxl import load_workbook, Workbook
 from datetime import datetime, date
 
 TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TOKEN")
@@ -120,32 +121,56 @@ def buscar_planilha_obra(numero):
             return caminho
     return None
 
-def contar_clientes_planilha(numero):
-    caminho = buscar_planilha_obra(numero)
-    if not caminho:
-        return None
-    try:
-        if caminho.lower().endswith(".xlsx"):
+# --- AJUSTE CLIENTES: coluna AZ = Nota proj sisgb final, 1 linha = 1 cliente ---
+def buscar_clientes_por_nota(numero):
+    numero = str(numero).strip().lstrip("0")
+    clientes = []
+    idx_az = 51
+    for caminho in glob.glob("*.xlsx") + glob.glob("**/*.xlsx", recursive=True):
+        try:
             wb = load_workbook(caminho, read_only=True, data_only=True)
-            ws = wb.active
-            total = 0
-            for i, linha in enumerate(ws.iter_rows(values_only=True)):
-                if i == 0:
+        except:
+            continue
+        for ws in wb.worksheets:
+            linhas = list(ws.iter_rows(values_only=True))
+            if not linhas:
+                continue
+            cabecalho = [str(c).strip().lower() if c is not None else "" for c in linhas[0]]
+            tem_nota_na_az = any(len(l) > idx_az and l[idx_az] is not None and str(l[idx_az]).strip().lstrip("0").split(".")[0] == numero for l in linhas[1:] if l)
+            if not tem_nota_na_az:
+                continue
+            def acha_coluna(palavras):
+                for i, nome in enumerate(cabecalho):
+                    if any(p in nome for p in palavras):
+                        return i
+                return None
+            idx_nome = acha_coluna(["nome", "cliente"])
+            idx_end = acha_coluna(["endereco", "endereço", "logradouro", "rua"])
+            idx_tel = acha_coluna(["telefone", "celular", "fone", "contato"])
+            for linha in linhas[1:]:
+                if len(linha) <= idx_az or linha[idx_az] is None:
                     continue
-                if any(v is not None and str(v).strip() != "" for v in linha):
-                    total += 1
-            return total
-        import xlrd
-        wb = xlrd.open_workbook(caminho)
-        ws = wb.sheet_by_index(0)
-        total = 0
-        for r in range(1, ws.nrows):
-            if any(str(v).strip() != "" for v in ws.row_values(r)):
-                total += 1
-        return total
-    except Exception as e:
-        print(f"Erro planilha {numero}: {e}")
-        return None
+                if str(linha[idx_az]).strip().lstrip("0").split(".")[0] != numero:
+                    continue
+                def pega(i):
+                    return str(linha[i]).strip() if i is not None and i < len(linha) and linha[i] is not None else ""
+                clientes.append([pega(idx_nome), pega(idx_end), pega(idx_tel)])
+            if clientes:
+                return clientes
+    return clientes
+
+def gerar_excel_clientes(numero, clientes):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Clientes"
+    ws.append(["Nome", "Endereço", "Telefone"])
+    for c in clientes:
+        ws.append(c)
+    arquivo = io.BytesIO()
+    wb.save(arquivo)
+    arquivo.seek(0)
+    arquivo.name = f"clientes_{numero}.xlsx"
+    return arquivo
 
 def contar_clientes_xml(raiz):
     if raiz is None:
@@ -178,103 +203,4 @@ def extrair_equipe_municipio_xml(raiz):
         if txt:
             if not equipe and ("equipe" in tag or "prefixo" in tag or "turma" in tag):
                 equipe = txt
-            if not municipio and ("municipio" in tag or "município" in tag or "cidade" in tag or tag == "mun"):
-                municipio = txt
-            if not estado and ("estado" in tag or tag == "uf"):
-                estado = txt
-    # Fallback Equipe: qualquer texto no formato MA-PHO-O302M
-    if not equipe:
-        for el in raiz.iter():
-            txt = (el.text or "").strip()
-            if re.match(r"^MA-[A-Z]+-[A-Z0-9]+$", txt):
-                equipe = txt
-                break
-            for v in el.attrib.values():
-                if isinstance(v, str) and re.match(r"^MA-[A-Z]+-[A-Z0-9]+$", v.strip()):
-                    equipe = v.strip()
-                    break
-            if equipe:
-                break
-    # Se achou Municipio e Estado separados, junta: Matinha - Maranhão
-    if municipio and estado and "-" not in municipio and estado.lower() not in municipio.lower():
-        municipio = f"{municipio} - {estado}"
-    return equipe, municipio
-
-@bot.message_handler(commands=['start'])
-def start(m):
-    menu_principal(m.chat.id)
-
-@bot.message_handler(commands=['programacao'])
-def cmd_programacao(m):
-    hoje = date.today()
-    lista = [d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"] <= hoje <= d["fim"]]
-    enviar_lista(m.chat.id, f"📋 Programação de {hoje.strftime('%d/%m/%y')}", lista)
-
-@bot.message_handler(commands=['nota'])
-def pedir_nota(m):
-    msg = bot.reply_to(m, "Informe a nota / obra:")
-    bot.register_next_step_handler(msg, receber_nota)
-
-def receber_nota(m):
-    numero = m.text.strip()
-    if numero.startswith("/"):
-        return
-    mostrar_nota(m.chat.id, numero)
-
-def mostrar_nota(chat_id, numero):
-    numero = str(numero).strip()
-    dados = buscar_dados_programacao(numero)
-    qtd_planilha = contar_clientes_planilha(numero)
-    qtd_txt = str(qtd_planilha) if qtd_planilha is not None else "—"
-    postes_txt = "MT: — | BT: — | Total: —"
-    qtd_xml_txt = "—"
-    caminho_xml = buscar_xml_obra(numero)
-    if caminho_xml:
-        try:
-            raiz = ET.parse(caminho_xml).getroot()
-            postes = raiz.findall(".//Postes/Poste")
-            trechos = raiz.findall(".//Trechos/Trecho")
-            total_postes = len(postes)
-            mt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
-            bt_p = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
-            postes_txt = f"MT: {mt_p} | BT: {bt_p} | Total: {total_postes}"
-            qtd_xml = contar_clientes_xml(raiz)
-            qtd_xml_txt = str(qtd_xml) if qtd_xml is not None else "—"
-            # --- NOVO: Equipe e Municipio do XML sobrescrevem os da planilha ---
-            equipe_xml, municipio_xml = extrair_equipe_municipio_xml(raiz)
-            if equipe_xml:
-                dados['equipe'] = equipe_xml
-            if municipio_xml:
-                dados['municipio'] = municipio_xml
-        except Exception as e:
-            print(f"Erro XML {numero}: {e}")
-    texto = (
-        f"🚧 Obra: {numero}\n"
-        f"Equipe: {dados['equipe']}\n"
-        f"Nota: {numero}\n"
-        f"PEP: {dados['pep']}\n"
-        f"Município: {dados['municipio']}\n"
-        f"Obs: {dados['obs']}\n"
-        f"Postes: {postes_txt}\n"
-        f"👥 Quant Cliente: {qtd_txt}\n"
-        f"👥 Clientes projetados: {qtd_xml_txt}\n"
-        f"NOTA PROJ: {numero}"
-    )
-    botao = types.InlineKeyboardMarkup()
-    botao.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
-    botao.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
-              types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
-    botao.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
-    botao.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
-    bot.send_message(chat_id, texto, reply_markup=botao)
-
-@bot.callback_query_handler(func=lambda call: True)
-def botoes(call):
-    dados = call.data
-    bot.answer_callback_query(call.id)
-    chat_id = call.message.chat.id
-    if dados == "voltar":
-        menu_principal(chat_id)
-        return
-    if dados == "hoje":
-        hoje =
+            if not municipio and ("municipio" in tag or "município" in tag or "cidade" in tag or tag
