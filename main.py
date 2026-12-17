@@ -48,17 +48,19 @@ def enviar_lista(chat_id,titulo,lista):
  for d in lista: b.row(types.InlineKeyboardButton(f"Nota {d['nota']}",callback_data=f"nota_{d['nota']}"))
  b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
  bot.send_message(chat_id,texto,reply_markup=b)
+def listar_xml():
+ return sorted(set(c for c in glob.glob("**/*",recursive=True) if c.lower().endswith(".xml")))
 def buscar_xml(numero):
  n=str(numero).strip().lstrip("0")
- for c in glob.glob("*.xml")+glob.glob("**/*.xml",recursive=True):
+ for c in listar_xml():
   if n in os.path.basename(c): return c
+ for c in listar_xml():
   try:
    nome=ET.parse(c).getroot().findtext("Nome") or ""
    if n in nome.lstrip("0"): return c
   except: pass
 def buscar_clientes(numero):
  numero=str(numero).strip().lstrip("0"); clientes=[]
- # AZ=51 nota Y=24 nome P=15 endereco N=13 municipio T=19 conta CC=80 telefone
  arqs=glob.glob("*.xlsx")+glob.glob("**/*.xlsx",recursive=True)
  for caminho in arqs:
   if "programacao" in caminho.lower(): continue
@@ -81,13 +83,11 @@ def gerar_excel(numero,clientes):
 def sem_acento(t):
  return "".join(c for c in unicodedata.normalize("NFKD",str(t)) if not unicodedata.combining(c)).lower()
 def contar_xml(raiz):
- # Clientes projetados: conta <instalacao> dentro de <instalacoes>
  total=0
  for el in raiz.iter():
   if sem_acento(el.tag.split("}")[-1])=="instalacoes":
-   total+=sum(1 for filho in el.iter() if sem_acento(filho.tag.split("}")[-1])=="instalacao")
- if total: return total
- return sum(1 for el in raiz.iter() if sem_acento(el.tag.split("}")[-1])=="instalacao")
+   total+=sum(1 for f in el.iter() if sem_acento(f.tag.split("}")[-1])=="instalacao")
+ return total or sum(1 for el in raiz.iter() if sem_acento(el.tag.split("}")[-1])=="instalacao")
 def equipe_mun_xml(raiz):
  equipe=municipio=estado=""
  for el in raiz.iter():
@@ -106,8 +106,8 @@ def equipe_mun_xml(raiz):
 def start(m): menu(m.chat.id)
 @bot.message_handler(commands=['arquivos'])
 def arquivos(m):
- lista=glob.glob("*.xlsx")+glob.glob("**/*.xlsx",recursive=True)
- bot.send_message(m.chat.id,"Planilhas no bot:\n"+"\n".join(lista))
+ xmls=listar_xml()
+ bot.send_message(m.chat.id,f"Total XML: {len(xmls)}\n"+"\n".join(xmls[:30]))
 @bot.message_handler(commands=['programacao'])
 def cmd_prog(m):
  hoje=date.today(); enviar_lista(m.chat.id,f"📋 Programação de {hoje.strftime('%d/%m/%y')}",[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]])
@@ -162,7 +162,7 @@ def botoes(call):
    with open(caminho,"rb") as f: bot.send_document(chat_id,f,caption=f"📄 XML PROJ - Obra {numero}")
   else: bot.send_message(chat_id,"❌ XML ainda não enviado.")
  elif dados.startswith("cad_"):
-  achados=[c for c in glob.glob("*.dwg")+glob.glob("**/*.dwg",recursive=True) if numero.lstrip("0") in os.path.basename(c)]
+  achados=[c for c in glob.glob("**/*",recursive=True) if c.lower().endswith(".dwg") and numero.lstrip("0") in os.path.basename(c)]
   if achados:
    with open(achados[0],"rb") as f: bot.send_document(chat_id,f,caption=f"CAD - Obra {numero}")
   else: bot.send_message(chat_id,"❌ CAD não encontrado.")
