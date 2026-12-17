@@ -1,4 +1,4 @@
-import os, glob, threading, re, io
+import os, glob, threading, re, io, unicodedata
 import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
@@ -78,16 +78,16 @@ def gerar_excel(numero,clientes):
  ws.append(["Nome","Endereço","Município","Conta Contrato","Telefone"])
  for c in clientes: ws.append(c)
  arq=io.BytesIO(); wb.save(arq); arq.seek(0); arq.name=f"clientes_{numero}.xlsx"; return arq
+def sem_acento(t):
+ return "".join(c for c in unicodedata.normalize("NFKD",str(t)) if not unicodedata.combining(c)).lower()
 def contar_xml(raiz):
+ # Clientes projetados: conta <instalacao> dentro de <instalacoes>
+ total=0
  for el in raiz.iter():
-  tag=el.tag.lower()
-  if ("qtd" in tag or "quant" in tag or "total" in tag) and "cliente" in tag:
-   try: return int(float(str(el.text).strip()))
-   except: pass
- for caminho in [".//Clientes/Cliente",".//Cliente",".//UC",".//Ligacao"]:
-  lista=raiz.findall(caminho)
-  if lista: return len(lista)
- return sum(1 for el in raiz.iter() if el.tag.lower().endswith("cliente"))
+  if sem_acento(el.tag.split("}")[-1])=="instalacoes":
+   total+=sum(1 for filho in el.iter() if sem_acento(filho.tag.split("}")[-1])=="instalacao")
+ if total: return total
+ return sum(1 for el in raiz.iter() if sem_acento(el.tag.split("}")[-1])=="instalacao")
 def equipe_mun_xml(raiz):
  equipe=municipio=estado=""
  for el in raiz.iter():
