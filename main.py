@@ -1,4 +1,4 @@
-import os, glob, threading, re, io, unicodedata, urllib.request, json
+import os, glob, threading, re, io, unicodedata
 import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
@@ -35,12 +35,7 @@ def ler_programacao():
   if len(linha)>10 and linha[10]: ini=linha[10].date() if isinstance(linha[10],datetime) else entender_data(linha[10])
   if len(linha)>11 and linha[11]: fim=linha[11].date() if isinstance(linha[11],datetime) else entender_data(linha[11])
   linhas.append({"id":pega("external_id"),"nota":pega("apptnumber"),"pep":pega("EQ_GI_obr_pep"),"obs":pega("EQ_ObservacaoCriacao"),"equipe":equipe,"municipio":mun,"inicio":ini,"fim":fim or ini})
- vistos=set(); unicas=[]
- for d in linhas:
-  chave=d["nota"].strip().lstrip("0")
-  if not chave or chave in vistos: continue
-  vistos.add(chave); unicas.append(d)
- return unicas
+ return linhas
 def dados_prog(numero):
  for d in ler_programacao():
   if d["nota"].lstrip("0")==str(numero).strip().lstrip("0"): return d
@@ -107,41 +102,6 @@ def equipe_mun_xml(raiz):
    if re.match(r"^MA-[A-Z]+-[A-Z0-9]+$",txt): equipe=txt; break
  if municipio and estado and estado.lower() not in municipio.lower(): municipio=f"{municipio} - {estado}"
  return equipe,municipio
-_cache_mun={}
-_lista_mun=[]
-def municipio_coord(lat,lon):
- chave=f"{round(lat,3)},{round(lon,3)}"
- if chave in _cache_mun: return _cache_mun[chave]
- mun=""
- try:
-  url=f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}&zoom=10&addressdetails=1"
-  req=urllib.request.Request(url,headers={"User-Agent":"bot-expansao-noroeste/1.0"})
-  with urllib.request.urlopen(req,timeout=5) as r: addr=json.loads(r.read().decode()).get("address",{})
-  mun=addr.get("city") or addr.get("town") or addr.get("village") or addr.get("municipality") or addr.get("county") or ""
- except: pass
- _cache_mun[chave]=mun; return mun
-def municipio_nota(d):
- if d["municipio"]: return d["municipio"]
- caminho=buscar_xml(d["nota"])
- if not caminho: return ""
- try:
-  p=ET.parse(caminho).getroot().findall(".//Postes/Poste")[0].find("Ponto")
-  return municipio_coord(float(p.findtext("Lat")),float(p.findtext("Long")))
- except: return ""
-def mostrar_municipios(chat_id):
- global _lista_mun
- bot.send_message(chat_id,"🏙️ Procurando municípios pelas coordenadas, espera um pouquinho...")
- grupos={}
- for d in ler_programacao():
-  mun=municipio_nota(d)
-  if mun: grupos.setdefault(mun,[]).append(d)
- if not grupos:
-  bot.send_message(chat_id,"❌ Nenhum município encontrado. Só aparece nota que tem XML com coordenada."); menu(chat_id,"Escolha outra opção:"); return
- _lista_mun=sorted(grupos)
- b=types.InlineKeyboardMarkup()
- for i,mun in enumerate(_lista_mun): b.row(types.InlineKeyboardButton(f"🏙️ {mun} ({len(grupos[mun])})",callback_data=f"mun_{i}"))
- b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
- bot.send_message(chat_id,"Escolha o município:",reply_markup=b)
 @bot.message_handler(commands=['start'])
 def start(m): menu(m.chat.id)
 @bot.message_handler(commands=['arquivos'])
@@ -169,9 +129,6 @@ def mostrar_nota(chat_id,numero):
    eq,mun=equipe_mun_xml(raiz)
    if eq: dados['equipe']=eq
    if mun: dados['municipio']=mun
-   if not dados['municipio']:
-    p=raiz.findall(".//Postes/Poste")[0].find("Ponto")
-    dados['municipio']=municipio_coord(float(p.findtext("Lat")),float(p.findtext("Long")))
   except Exception as e: print(e)
  texto=f"🚧 Obra: {numero}\nEquipe: {dados['equipe']}\nNota: {numero}\nPEP: {dados['pep']}\nMunicípio: {dados['municipio']}\nObs: {dados['obs']}\nPostes: {postes}\n👥 Pedido: {len(clientes)}\n👥 Clientes projetados: {qtd_xml}\nNOTA PROJ: {numero}"
  b=types.InlineKeyboardMarkup()
@@ -188,10 +145,8 @@ def botoes(call):
   hoje=date.today(); enviar_lista(chat_id,f"📋 Programação de {hoje.strftime('%d/%m/%y')}",[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]]); return
  if dados=="buscar_nota":
   bot.register_next_step_handler(bot.send_message(chat_id,"Informe a nota / obra:"),receber_nota); return
- if dados=="por_municipio": mostrar_municipios(chat_id); return
- if dados.startswith("mun_"):
-  mun=_lista_mun[int(dados.split("_")[1])]
-  enviar_lista(chat_id,f"🏙️ Município: {mun}",[d for d in ler_programacao() if municipio_nota(d)==mun]); return
+ if dados=="por_municipio":
+  bot.register_next_step_handler(bot.send_message(chat_id,"Informe o município:\nExemplo: Matinha"),receber_mun); return
  numero=dados.split("_")[-1]
  if dados.startswith("nota_"): mostrar_nota(chat_id,numero)
  elif dados.startswith("mapa_"):
@@ -215,6 +170,9 @@ def botoes(call):
   clientes=buscar_clientes(numero)
   if not clientes: bot.send_message(chat_id,f"❌ Nenhum cliente na coluna AZ para a nota {numero}.")
   else: bot.send_document(chat_id,gerar_excel(numero,clientes),caption=f"📥 Relação de Clientes - Obra {numero}\nTotal: {len(clientes)} clientes")
+def receber_mun(m):
+ nome=m.text.strip().lower()
+ enviar_lista(m.chat.id,f"🏙️ Município: {m.text.strip()}",[d for d in ler_programacao() if nome in d["municipio"].lower()])
 if __name__=="__main__":
  threading.Thread(target=lambda:app.run(host="0.0.0.0",port=int(os.environ.get("PORT",10000)))).start()
  bot.infinity_polling()
