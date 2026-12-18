@@ -29,7 +29,7 @@ def ler_programacao():
    i=idx.get(nome)
    if i is None or i>=len(linha) or linha[i] is None: return ""
    return limpar(linha[i]) if nome=="apptnumber" else str(linha[i]).strip()
-  equipe=next((pega(n) for n in ["Equipe","EQUIPE","equipe","EQ_Equipe"] if pega(n)),"")
+  equipe=next((pega(n) for n in ["Equipe","EQUIPE","equipe","EQ_Equipe"] if pega(n)),pega("external_id"))
   mun=next((pega(n) for n in ["Municipio","MUNICIPIO","Município","EQ_Municipio","Cidade"] if pega(n)),"")
   ini=fim=None
   if len(linha)>10 and linha[10]: ini=linha[10].date() if isinstance(linha[10],datetime) else entender_data(linha[10])
