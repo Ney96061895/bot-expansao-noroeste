@@ -62,7 +62,7 @@ def buscar_xml(numero):
   except: pass
 def buscar_clientes(numero):
  numero=str(numero).strip().lstrip("0"); clientes=[]
- arqs=glob.glob("*.xlsx")+glob.glob("**/*.xlsx",recursive=True)
+ arqs=glob.glob("*.xlsx")
  for caminho in arqs:
   if "programacao" in caminho.lower(): continue
   try: wb=load_workbook(caminho,read_only=True,data_only=True)
@@ -117,7 +117,8 @@ def pedir(m): bot.register_next_step_handler(bot.reply_to(m,"Informe a nota / ob
 def receber_nota(m):
  if not m.text.strip().startswith("/"): mostrar_nota(m.chat.id,m.text.strip())
 def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
-    W, H = 1100, 720
+    import textwrap
+    W, H = 1100, 900
     card = Image.new("RGB", (W, H), (255, 255, 255))
     d = ImageDraw.Draw(card)
     VERDE = (0, 150, 80)
@@ -141,12 +142,14 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     ]
     y = 190
     for texto, fonte in linhas:
-        d.text((36, y), texto, fill=(0, 0, 0), font=fonte)
-        y += 72
+        for parte in textwrap.wrap(texto, width=42) or [""]:
+            d.text((36, y), parte, fill=(0, 0, 0), font=fonte)
+            y += 62
+        y += 8
     try:
         munck = Image.open("munck.png").convert("RGBA")
-        munck.thumbnail((520, 420))
-        card.paste(munck, (W - munck.width - 10, 190), munck)
+        munck.thumbnail((480, 380))
+        card.paste(munck, (W - munck.width - 20, H - munck.height - 20), munck)
     except Exception as e:
         print("Sem munck.png:", e)
     arq = io.BytesIO()
