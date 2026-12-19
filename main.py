@@ -117,33 +117,45 @@ def pedir(m): bot.register_next_step_handler(bot.reply_to(m,"Informe a nota / ob
 def receber_nota(m):
  if not m.text.strip().startswith("/"): mostrar_nota(m.chat.id,m.text.strip())
 def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
-    W, H = 1100, 680
+    W, H = 1100, 720
     card = Image.new("RGB", (W, H), (255, 255, 255))
     d = ImageDraw.Draw(card)
     VERDE = (0, 150, 80)
+    CINZA = (90, 90, 90)
+    PRETO = (0, 0, 0)
     d.rounded_rectangle([0, 0, W, 150], radius=20, fill=VERDE)
     d.rectangle([0, 120, W, 150], fill=VERDE)
     try:
-        f = ImageFont.truetype("DejaVuSans-Bold.ttf", 36)
-        fb = ImageFont.truetype("DejaVuSans-Bold.ttf", 40)
-        fs = ImageFont.truetype("DejaVuSans-Bold.ttf", 32)
+        f = ImageFont.truetype("DejaVuSans-Bold.ttf", 42)
+        fb = ImageFont.truetype("DejaVuSans-Bold.ttf", 48)
+        fs = ImageFont.truetype("DejaVuSans-Bold.ttf", 38)
     except:
         f = fb = fs = ImageFont.load_default()
     d.text((36, 48), f"NOTA {numero}", fill=(255, 255, 255), font=fb)
+    # Poste duplo T do lado direito, igual ao modelo
+    x1, x2 = 890, 940
+    d.line([(x1, 200), (x1, 680)], fill=CINZA, width=14)
+    d.line([(x2, 200), (x2, 680)], fill=CINZA, width=14)
+    d.line([(x1, 200), (x2, 200)], fill=CINZA, width=14)
+    # Cruzeta
+    d.line([(840, 250), (990, 250)], fill=CINZA, width=12)
+    # 3 isoladores
+    for xi in [865, 915, 965]:
+        d.ellipse([xi-12, 250-12, xi+12, 250+12], fill=(30, 30, 30), outline=CINZA)
+        d.line([(xi, 262), (xi, 290)], fill=CINZA, width=6)
     try:
         munck = Image.open("munck.png").convert("RGBA")
-        munck.thumbnail((430, 430))
+        munck.thumbnail((420, 320))
         px = munck.load()
         for y in range(munck.height):
             for x in range(munck.width):
                 r, g, b, a = px[x, y]
                 if r > 240 and g > 240 and b > 240:
                     px[x, y] = (255, 255, 255, 0)
-                else:
-                    px[x, y] = (r, g, b, a)
-        card.paste(munck, (W - munck.width - 15, 160), munck)
+        card.paste(munck, (W - munck.width - 20, 380), munck)
     except Exception as e:
         print("Sem munck.png:", e)
+    d = ImageDraw.Draw(card)
     linhas = [
         (f"Equipe: {dados['equipe']}", f),
         (f"PEP: {dados['pep']}", f),
@@ -153,10 +165,10 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
         (f"Pedido: {qtd_clientes}", f),
         (f"Clientes projetados: {qtd_xml}", f),
     ]
-    y = 185
+    y = 190
     for texto, fonte in linhas:
-        d.text((36, y), texto, fill=(0, 0, 0), font=fonte)
-        y += 64
+        d.text((36, y), texto, fill=PRETO, font=fonte)
+        y += 72
     arq = io.BytesIO()
     card.save(arq, format="PNG")
     arq.seek(0)
@@ -192,7 +204,7 @@ def mostrar_nota(chat_id, numero):
           types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
     b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
     b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
-    bot.send_photo(chat_id, foto, caption=f"Nota: {numero}\nPEP: {dados['pep']}", reply_markup=b)
+    bot.send_photo(chat_id, foto, reply_markup=b)
 
 @bot.callback_query_handler(func=lambda call:True)
 def botoes(call):
