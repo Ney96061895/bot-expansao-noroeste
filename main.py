@@ -131,11 +131,7 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     except:
         f = fb = fs = ImageFont.load_default()
     d.text((36, 48), f"OBRA {numero}", fill=(255, 255, 255), font=fb)
-    def fmt_data(dt):
-        try: return dt.strftime("%d/%m/%y")
-        except: return str(dt) if dt else "—"
     linhas = [
-        (f"Data: {fmt_data(dados.get('inicio'))} a {fmt_data(dados.get('fim'))}", f),
         (f"PEP: {dados['pep']}", f),
         (f"Municipio: {dados['municipio']}", f),
         (f"Obs: {dados['obs']}", fs),
