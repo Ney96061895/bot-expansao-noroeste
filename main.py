@@ -121,8 +121,6 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     card = Image.new("RGB", (W, H), (255, 255, 255))
     d = ImageDraw.Draw(card)
     VERDE = (0, 150, 80)
-    CINZA = (90, 90, 90)
-    PRETO = (0, 0, 0)
     d.rounded_rectangle([0, 0, W, 150], radius=20, fill=VERDE)
     d.rectangle([0, 120, W, 150], fill=VERDE)
     try:
@@ -131,31 +129,7 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
         fs = ImageFont.truetype("DejaVuSans-Bold.ttf", 38)
     except:
         f = fb = fs = ImageFont.load_default()
-    d.text((36, 48), f"NOTA {numero}", fill=(255, 255, 255), font=fb)
-    # Poste duplo T do lado direito, igual ao modelo
-    x1, x2 = 890, 940
-    d.line([(x1, 200), (x1, 680)], fill=CINZA, width=14)
-    d.line([(x2, 200), (x2, 680)], fill=CINZA, width=14)
-    d.line([(x1, 200), (x2, 200)], fill=CINZA, width=14)
-    # Cruzeta
-    d.line([(840, 250), (990, 250)], fill=CINZA, width=12)
-    # 3 isoladores
-    for xi in [865, 915, 965]:
-        d.ellipse([xi-12, 250-12, xi+12, 250+12], fill=(30, 30, 30), outline=CINZA)
-        d.line([(xi, 262), (xi, 290)], fill=CINZA, width=6)
-    try:
-        munck = Image.open("munck.png").convert("RGBA")
-        munck.thumbnail((420, 320))
-        px = munck.load()
-        for y in range(munck.height):
-            for x in range(munck.width):
-                r, g, b, a = px[x, y]
-                if r > 240 and g > 240 and b > 240:
-                    px[x, y] = (255, 255, 255, 0)
-        card.paste(munck, (W - munck.width - 20, 380), munck)
-    except Exception as e:
-        print("Sem munck.png:", e)
-    d = ImageDraw.Draw(card)
+    d.text((36, 48), f"OBRA {numero}", fill=(255, 255, 255), font=fb)
     linhas = [
         (f"Equipe: {dados['equipe']}", f),
         (f"PEP: {dados['pep']}", f),
@@ -167,8 +141,14 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     ]
     y = 190
     for texto, fonte in linhas:
-        d.text((36, y), texto, fill=PRETO, font=fonte)
+        d.text((36, y), texto, fill=(0, 0, 0), font=fonte)
         y += 72
+    try:
+        munck = Image.open("munck.png").convert("RGBA")
+        munck.thumbnail((520, 420))
+        card.paste(munck, (W - munck.width - 10, 190), munck)
+    except Exception as e:
+        print("Sem munck.png:", e)
     arq = io.BytesIO()
     card.save(arq, format="PNG")
     arq.seek(0)
