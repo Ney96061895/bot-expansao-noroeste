@@ -160,10 +160,10 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
 
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
-    dados = dados_prog(numero)
+    todas = [d for d in ler_programacao() if d["nota"].lstrip("0") == numero.lstrip("0")]
+    if not todas:
+        todas = [dados_prog(numero)]
     clientes = buscar_clientes(numero)
-    if clientes and clientes[0][2] and not dados['municipio']:
-        dados['municipio'] = clientes[0][2]
     postes = "MT: — | BT: — | Total: —"
     qtd_xml = "—"
     caminho = buscar_xml(numero)
@@ -175,19 +175,23 @@ def mostrar_nota(chat_id, numero):
             bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
             postes = f"MT: {mt} | BT: {bt} | Total: {len(raiz.findall('.//Postes/Poste'))}"
             qtd_xml = str(contar_xml(raiz))
-            eq, mun = equipe_mun_xml(raiz)
-            if eq: dados['equipe'] = eq
-            if mun: dados['municipio'] = mun
+            if len(todas) == 1:
+                eq, mun = equipe_mun_xml(raiz)
+                if eq: todas[0]['equipe'] = eq
+                if mun: todas[0]['municipio'] = mun
         except Exception as e:
             print(e)
-    foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
-    b = types.InlineKeyboardMarkup()
-    b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
-    b.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
-          types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
-    b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
-    b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
-    bot.send_photo(chat_id, foto, reply_markup=b)
+    for dados in todas:
+        if clientes and clientes[0][2] and not dados['municipio']:
+            dados['municipio'] = clientes[0][2]
+        foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
+        b = types.InlineKeyboardMarkup()
+        b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
+        b.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
+              types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
+        b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
+        b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
+        bot.send_photo(chat_id, foto, reply_markup=b)
 
 @bot.callback_query_handler(func=lambda call:True)
 def botoes(call):
