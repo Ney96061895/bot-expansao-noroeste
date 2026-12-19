@@ -115,29 +115,83 @@ def cmd_prog(m):
 def pedir(m): bot.register_next_step_handler(bot.reply_to(m,"Informe a nota / obra:"),receber_nota)
 def receber_nota(m):
  if not m.text.strip().startswith("/"): mostrar_nota(m.chat.id,m.text.strip())
-def mostrar_nota(chat_id,numero):
- numero=str(numero).strip(); dados=dados_prog(numero); clientes=buscar_clientes(numero)
- if clientes and clientes[0][2] and not dados['municipio']: dados['municipio']=clientes[0][2]
- postes="MT: — | BT: — | Total: —"; qtd_xml="—"; caminho=buscar_xml(numero)
- if caminho:
-  try:
-   raiz=ET.parse(caminho).getroot(); trechos=raiz.findall(".//Trechos/Trecho")
-   mt=len([t for t in trechos if (t.findtext("Tipotr") or "")=="PA"])
-   bt=len([t for t in trechos if (t.findtext("Tipotr") or "")=="SA"])
-   postes=f"MT: {mt} | BT: {bt} | Total: {len(raiz.findall('.//Postes/Poste'))}"
-   qtd_xml=str(contar_xml(raiz))
-   eq,mun=equipe_mun_xml(raiz)
-   if eq: dados['equipe']=eq
-   if mun: dados['municipio']=mun
-  except Exception as e: print(e)
- texto=f"🚧 Obra: {numero}\nEquipe: {dados['equipe']}\nNota: {numero}\nPEP: {dados['pep']}\nMunicípio: {dados['municipio']}\nObs: {dados['obs']}\nPostes: {postes}\n👥 Pedido: {len(clientes)}\n👥 Clientes projetados: {qtd_xml}\nNOTA PROJ: {numero}"
- b=types.InlineKeyboardMarkup()
- b.row(types.InlineKeyboardButton("📍 Ver no Mapa",callback_data=f"mapa_{numero}"))
- b.row(types.InlineKeyboardButton("📄 Baixar XML",callback_data=f"xmlproj_{numero}"),types.InlineKeyboardButton("📐 Baixar DWG",callback_data=f"cad_{numero}"))
- b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes",callback_data=f"relacao_{numero}"))
- b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
- bot.send_message(chat_id,texto,reply_markup=b)
-@bot.callback_query_handler(func=lambda call:True)
+def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
+    W, H = 1100, 680
+    card = Image.new("RGB", (W, H), (255, 255, 255))
+    d = ImageDraw.Draw(card)
+    VERDE = (0, 150, 80)
+    d.rounded_rectangle([0, 0, W, 150], radius=20, fill=VERDE)
+    d.rectangle([0, 120, W, 150], fill=VERDE)
+    try:
+        f = ImageFont.truetype("DejaVuSans.ttf", 36)
+        fb = ImageFont.truetype("DejaVuSans-Bold.ttf", 40)
+        fs = ImageFont.truetype("DejaVuSans.ttf", 30)
+    except:
+        f = fb = fs = ImageFont.load_default()
+    d.text((36, 48), f"OBRA {numero}", fill=(255, 255, 255), font=fb)
+    try:
+        munck = Image.open("munck.png").convert("RGBA")
+        munck.thumbnail((430, 430))
+        px = munck.load()
+        for y in range(munck.height):
+            for x in range(munck.width):
+                r, g, b, a = px[x, y]
+                if r > 240 and g > 240 and b > 240:
+                    px[x, y] = (255, 255, 255, 0)
+                else:
+                    px[x, y] = (r, g, b, int(a * 0.30))
+        card.paste(munck, (W - munck.width - 15, 160), munck)
+    except Exception as e:
+        print("Sem munck.png:", e)
+    linhas = [
+        (f"Equipe: {dados['equipe']}", f),
+        (f"PEP: {dados['pep']}", f),
+        (f"Municipio: {dados['municipio']}", f),
+        (f"Obs: {dados['obs']}", fs),
+        (f"Postes: {postes}", f),
+        (f"Pedido: {qtd_clientes}", f),
+        (f"Clientes projetados: {qtd_xml}", f),
+    ]
+    y = 185
+    for texto, fonte in linhas:
+        d.text((36, y), texto, fill=(20, 20, 20), font=fonte)
+        y += 64
+    arq = io.BytesIO()
+    card.save(arq, format="PNG")
+    arq.seek(0)
+    arq.name = f"obra_{numero}.png"
+    return arq
+
+def mostrar_nota(chat_id, numero):
+    numero = str(numero).strip()
+    dados = dados_prog(numero)
+    clientes = buscar_clientes(numero)
+    if clientes and clientes[0][2] and not dados['municipio']:
+        dados['municipio'] = clientes[0][2]
+    postes = "MT: — | BT: — | Total: —"
+    qtd_xml = "—"
+    caminho = buscar_xml(numero)
+    if caminho:
+        try:
+            raiz = ET.parse(caminho).getroot()
+            trechos = raiz.findall(".//Trechos/Trecho")
+            mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
+            bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
+            postes = f"MT: {mt} | BT: {bt} | Total: {len(raiz.findall('.//Postes/Poste'))}"
+            qtd_xml = str(contar_xml(raiz))
+            eq, mun = equipe_mun_xml(raiz)
+            if eq: dados['equipe'] = eq
+            if mun: dados['municipio'] = mun
+        except Exception as e:
+            print(e)
+    foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
+    b = types.InlineKeyboardMarkup()
+    b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
+    b.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
+          types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
+    b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
+    b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
+    bot.send_photo(chat_id, foto, caption=f"Obra: {numero}\nPEP: {dados['pep']}", reply_markup=b)@bot.callback_query_handler(func=lambda call:True)
 def botoes(call):
  dados=call.data; bot.answer_callback_query(call.id); chat_id=call.message.chat.id
  if dados=="voltar": menu(chat_id); return
