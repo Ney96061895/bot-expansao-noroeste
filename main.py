@@ -131,8 +131,11 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     except:
         f = fb = fs = ImageFont.load_default()
     d.text((36, 48), f"OBRA {numero}", fill=(255, 255, 255), font=fb)
+    def fmt_data(dt):
+        try: return dt.strftime("%d/%m/%y")
+        except: return str(dt) if dt else "—"
     linhas = [
-        (f"Equipe: {dados['equipe']}", f),
+        (f"Data: {fmt_data(dados.get('inicio'))} a {fmt_data(dados.get('fim'))}", f),
         (f"PEP: {dados['pep']}", f),
         (f"Municipio: {dados['municipio']}", f),
         (f"Obs: {dados['obs']}", fs),
@@ -163,7 +166,10 @@ def mostrar_nota(chat_id, numero):
     todas = [d for d in ler_programacao() if d["nota"].lstrip("0") == numero.lstrip("0")]
     if not todas:
         todas = [dados_prog(numero)]
+    dados = todas[0]
     clientes = buscar_clientes(numero)
+    if clientes and clientes[0][2] and not dados['municipio']:
+        dados['municipio'] = clientes[0][2]
     postes = "MT: — | BT: — | Total: —"
     qtd_xml = "—"
     caminho = buscar_xml(numero)
@@ -175,23 +181,18 @@ def mostrar_nota(chat_id, numero):
             bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
             postes = f"MT: {mt} | BT: {bt} | Total: {len(raiz.findall('.//Postes/Poste'))}"
             qtd_xml = str(contar_xml(raiz))
-            if len(todas) == 1:
-                eq, mun = equipe_mun_xml(raiz)
-                if eq: todas[0]['equipe'] = eq
-                if mun: todas[0]['municipio'] = mun
+            eq, mun = equipe_mun_xml(raiz)
+            if mun: dados['municipio'] = mun
         except Exception as e:
             print(e)
-    for dados in todas:
-        if clientes and clientes[0][2] and not dados['municipio']:
-            dados['municipio'] = clientes[0][2]
-        foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
-        b = types.InlineKeyboardMarkup()
-        b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
-        b.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
-              types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
-        b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
-        b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
-        bot.send_photo(chat_id, foto, reply_markup=b)
+    foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
+    b = types.InlineKeyboardMarkup()
+    b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
+    b.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
+          types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
+    b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
+    b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
+    bot.send_photo(chat_id, foto, reply_markup=b)
 
 @bot.callback_query_handler(func=lambda call:True)
 def botoes(call):
