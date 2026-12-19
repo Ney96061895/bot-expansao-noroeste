@@ -55,7 +55,7 @@ def enviar_lista(chat_id,titulo,lista):
 def listar_xml():
  agora=time.time()
  if _CACHE["xmls"] and agora-_CACHE["xmls_t"]<60: return _CACHE["xmls"]
- _CACHE["xmls"]=sorted(set(c for c in glob.glob("*.xml"))); _CACHE["xmls_t"]=agora; return _CACHE["xmls"]
+ _CACHE["xmls"]=sorted(set(glob.glob("*.xml") + glob.glob("XML/*.xml") + glob.glob("XML/**/*.xml", recursive=True))); _CACHE["xmls_t"]=agora; return _CACHE["xmls"]
 def buscar_xml(numero):
  n=str(numero).strip().lstrip("0")
  for c in listar_xml():
