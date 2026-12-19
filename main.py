@@ -124,12 +124,12 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     d.rounded_rectangle([0, 0, W, 150], radius=20, fill=VERDE)
     d.rectangle([0, 120, W, 150], fill=VERDE)
     try:
-        f = ImageFont.truetype("DejaVuSans.ttf", 36)
+        f = ImageFont.truetype("DejaVuSans-Bold.ttf", 36)
         fb = ImageFont.truetype("DejaVuSans-Bold.ttf", 40)
-        fs = ImageFont.truetype("DejaVuSans.ttf", 30)
+        fs = ImageFont.truetype("DejaVuSans-Bold.ttf", 32)
     except:
         f = fb = fs = ImageFont.load_default()
-    d.text((36, 48), f"OBRA {numero}", fill=(255, 255, 255), font=fb)
+    d.text((36, 48), f"NOTA {numero}", fill=(255, 255, 255), font=fb)
     try:
         munck = Image.open("munck.png").convert("RGBA")
         munck.thumbnail((430, 430))
@@ -140,7 +140,7 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
                 if r > 240 and g > 240 and b > 240:
                     px[x, y] = (255, 255, 255, 0)
                 else:
-                    px[x, y] = (r, g, b, int(a * 0.30))
+                    px[x, y] = (r, g, b, a)
         card.paste(munck, (W - munck.width - 15, 160), munck)
     except Exception as e:
         print("Sem munck.png:", e)
@@ -155,7 +155,7 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     ]
     y = 185
     for texto, fonte in linhas:
-        d.text((36, y), texto, fill=(20, 20, 20), font=fonte)
+        d.text((36, y), texto, fill=(0, 0, 0), font=fonte)
         y += 64
     arq = io.BytesIO()
     card.save(arq, format="PNG")
@@ -192,7 +192,7 @@ def mostrar_nota(chat_id, numero):
           types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
     b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
     b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
-    bot.send_photo(chat_id, foto, caption=f"Obra: {numero}\nPEP: {dados['pep']}", reply_markup=b)
+    bot.send_photo(chat_id, foto, caption=f"Nota: {numero}\nPEP: {dados['pep']}", reply_markup=b)
 
 @bot.callback_query_handler(func=lambda call:True)
 def botoes(call):
