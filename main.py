@@ -3,6 +3,7 @@ import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
 from flask import Flask
+from PIL import Image, ImageDraw, ImageFont
 from openpyxl import load_workbook, Workbook
 from datetime import datetime, date
 TOKEN=os.getenv("BOT_TOKEN") or os.getenv("TOKEN")
@@ -191,7 +192,9 @@ def mostrar_nota(chat_id, numero):
           types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
     b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
     b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
-    bot.send_photo(chat_id, foto, caption=f"Obra: {numero}\nPEP: {dados['pep']}", reply_markup=b)@bot.callback_query_handler(func=lambda call:True)
+    bot.send_photo(chat_id, foto, caption=f"Obra: {numero}\nPEP: {dados['pep']}", reply_markup=b)
+
+@bot.callback_query_handler(func=lambda call:True)
 def botoes(call):
  dados=call.data; bot.answer_callback_query(call.id); chat_id=call.message.chat.id
  if dados=="voltar": menu(chat_id); return
