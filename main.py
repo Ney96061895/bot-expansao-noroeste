@@ -1,4 +1,4 @@
-import os, glob, threading, re, io, unicodedata
+import os, glob, threading, re, io, unicodedata, time
 import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
@@ -8,6 +8,7 @@ from openpyxl import load_workbook, Workbook
 from datetime import datetime, date
 TOKEN=os.getenv("BOT_TOKEN") or os.getenv("TOKEN")
 bot=telebot.TeleBot(TOKEN); app=Flask(__name__); ARQUIVO="programacao.xlsx"
+_CACHE = {"prog": None, "prog_t": 0, "xmls": None, "xmls_t": 0}
 @app.route('/')
 def home(): return "Bot online!"
 def entender_data(t):
@@ -22,6 +23,8 @@ def menu(chat_id,texto="👋 Olá!\n🔴 <b>BEM VINDO AO BOT\nDA EXPANSÃO NOROE
  b.row(types.InlineKeyboardButton("🏙️ Por Município",callback_data="por_municipio"))
  bot.send_message(chat_id,texto,reply_markup=b,parse_mode="HTML")
 def ler_programacao():
+ agora=time.time()
+ if _CACHE["prog"] and agora-_CACHE["prog_t"]<60: return _CACHE["prog"]
  ws=load_workbook(ARQUIVO,data_only=True).active
  cab=[str(c.value).strip() if c.value is not None else "" for c in next(ws.iter_rows(min_row=1,max_row=1))]
  idx={n:i for i,n in enumerate(cab) if n}; linhas=[]
@@ -36,7 +39,7 @@ def ler_programacao():
   if len(linha)>10 and linha[10]: ini=linha[10].date() if isinstance(linha[10],datetime) else entender_data(linha[10])
   if len(linha)>11 and linha[11]: fim=linha[11].date() if isinstance(linha[11],datetime) else entender_data(linha[11])
   linhas.append({"id":pega("external_id"),"nota":pega("apptnumber"),"pep":pega("EQ_GI_obr_pep"),"obs":pega("EQ_ObservacaoCriacao"),"equipe":equipe,"municipio":mun,"inicio":ini,"fim":fim or ini})
- return linhas
+ _CACHE["prog"]=linhas; _CACHE["prog_t"]=agora; return linhas
 def dados_prog(numero):
  for d in ler_programacao():
   if d["nota"].lstrip("0")==str(numero).strip().lstrip("0"): return d
@@ -50,7 +53,9 @@ def enviar_lista(chat_id,titulo,lista):
  b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
  bot.send_message(chat_id,texto,reply_markup=b)
 def listar_xml():
- return sorted(set(c for c in glob.glob("**/*",recursive=True) if c.lower().endswith(".xml")))
+ agora=time.time()
+ if _CACHE["xmls"] and agora-_CACHE["xmls_t"]<60: return _CACHE["xmls"]
+ _CACHE["xmls"]=sorted(set(c for c in glob.glob("*.xml"))); _CACHE["xmls_t"]=agora; return _CACHE["xmls"]
 def buscar_xml(numero):
  n=str(numero).strip().lstrip("0")
  for c in listar_xml():
