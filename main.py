@@ -1,4 +1,4 @@
-import os, glob, threading, re, io, unicodedata
+import os, glob, threading, re, io, unicodedata, time
 import xml.etree.ElementTree as ET
 import telebot
 from telebot import types
@@ -21,7 +21,12 @@ def menu(chat_id,texto="👋 Olá!\n🔴 <b>BEM VINDO AO BOT\nDA EXPANSÃO NOROE
  b.row(types.InlineKeyboardButton("🔍 Buscar Nota",callback_data="buscar_nota"))
  b.row(types.InlineKeyboardButton("🏙️ Por Município",callback_data="por_municipio"))
  bot.send_message(chat_id,texto,reply_markup=b,parse_mode="HTML")
+# CACHE - nao le a planilha toda vez
+_cache_prog=None; _cache_prog_tempo=0
 def ler_programacao():
+ global _cache_prog,_cache_prog_tempo
+ if _cache_prog is not None and time.time()-_cache_prog_tempo<300:
+  return _cache_prog
  ws=load_workbook(ARQUIVO,data_only=True).active
  cab=[str(c.value).strip() if c.value is not None else "" for c in next(ws.iter_rows(min_row=1,max_row=1))]
  idx={n:i for i,n in enumerate(cab) if n}; linhas=[]
@@ -36,6 +41,7 @@ def ler_programacao():
   if len(linha)>10 and linha[10]: ini=linha[10].date() if isinstance(linha[10],datetime) else entender_data(linha[10])
   if len(linha)>11 and linha[11]: fim=linha[11].date() if isinstance(linha[11],datetime) else entender_data(linha[11])
   linhas.append({"id":pega("external_id"),"nota":pega("apptnumber"),"pep":pega("EQ_GI_obr_pep"),"obs":pega("EQ_ObservacaoCriacao"),"equipe":equipe,"municipio":mun,"inicio":ini,"fim":fim or ini})
+ _cache_prog=linhas; _cache_prog_tempo=time.time()
  return linhas
 def dados_prog(numero):
  for d in ler_programacao():
@@ -49,22 +55,30 @@ def enviar_lista(chat_id,titulo,lista):
  for d in lista: b.row(types.InlineKeyboardButton(f"Nota {d['nota']}",callback_data=f"nota_{d['nota']}"))
  b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
  bot.send_message(chat_id,texto,reply_markup=b)
+_cache_xml=None; _cache_xml_tempo=0
 def listar_xml():
- return sorted(set(c for c in glob.glob("**/*",recursive=True) if c.lower().endswith(".xml")))
+ global _cache_xml,_cache_xml_tempo
+ if _cache_xml is not None and time.time()-_cache_xml_tempo<300: return _cache_xml
+ # So raiz, nao varre pasta inteira
+ _cache_xml=sorted([c for c in glob.glob("*.xml") if c.lower().endswith(".xml")])
+ _cache_xml_tempo=time.time()
+ return _cache_xml
 def buscar_xml(numero):
  n=str(numero).strip().lstrip("0")
  for c in listar_xml():
   if n in os.path.basename(c): return c
- for c in listar_xml():
-  try:
-   nome=ET.parse(c).getroot().findtext("Nome") or ""
-   if n in nome.lstrip("0"): return c
-  except: pass
+ return None
+def _xlsx_base():
+ # So planilha original, ignora clientes_ gerados
+ out=[]
+ for c in glob.glob("*.xlsx"):
+  if "programacao" in c.lower(): continue
+  if c.lower().startswith("clientes_"): continue
+  out.append(c)
+ return out
 def buscar_clientes(numero):
  numero=str(numero).strip().lstrip("0"); clientes=[]
- arqs=glob.glob("*.xlsx")+glob.glob("**/*.xlsx",recursive=True)
- for caminho in arqs:
-  if "programacao" in caminho.lower(): continue
+ for caminho in _xlsx_base():
   try: wb=load_workbook(caminho,read_only=True,data_only=True)
   except: continue
   for ws in wb.worksheets:
@@ -108,9 +122,7 @@ def carregar_mapa_mun_clientes():
  global _mapa_mun_clientes
  if _mapa_mun_clientes is not None: return _mapa_mun_clientes
  mapa={}
- arqs=glob.glob("*.xlsx")+glob.glob("**/*.xlsx",recursive=True)
- for caminho in arqs:
-  if "programacao" in caminho.lower(): continue
+ for caminho in _xlsx_base():
   try: wb=load_workbook(caminho,read_only=True,data_only=True)
   except: continue
   for ws in wb.worksheets:
@@ -170,7 +182,7 @@ def cmd_prog(m):
 @bot.message_handler(commands=['nota'])
 def pedir(m): bot.register_next_step_handler(bot.reply_to(m,"Informe a nota / obra:"),receber_nota)
 def receber_nota(m):
- if not m.text.strip().startswith("/"): mostrar_nota(m.chat.id,m.text.strip())
+ if m.text and not m.text.strip().startswith("/"): mostrar_nota(m.chat.id,m.text.strip())
 def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     import textwrap
     W, H = 1100, 900
@@ -227,7 +239,6 @@ def mostrar_nota(chat_id, numero):
         try:
             raiz = ET.parse(caminho).getroot()
             trechos = raiz.findall(".//Trechos/Trecho")
-            # SOMENTE POSTES PROJETADOS - conta poste distinto, nao trecho
             try:
                 postes_todos = raiz.findall('.//Postes/Poste')
                 id_para_poste = {}
@@ -278,7 +289,8 @@ def mostrar_nota(chat_id, numero):
                     mt = total
                     bt = 0
                 postes = f"MT: {mt} | BT: {bt} | Total: {total}"
-            except:
+            except Exception as e:
+                print("erro postes:", e)
                 mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
                 bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
                 postes = f"MT: {mt} | BT: {bt} | Total: {len(raiz.findall('.//Postes/Poste'))}"
@@ -287,6 +299,8 @@ def mostrar_nota(chat_id, numero):
             if mun: dados['municipio'] = mun
         except Exception as e:
             print(e)
+    else:
+        bot.send_message(chat_id, f"⚠️ XML da nota {numero} não encontrado. Verifique se o XML foi enviado com o nome contendo a nota.")
     foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
     b = types.InlineKeyboardMarkup()
     b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
@@ -323,7 +337,7 @@ def botoes(call):
    with open(caminho,"rb") as f: bot.send_document(chat_id,f,caption=f"📄 XML PROJ - Obra {numero}")
   else: bot.send_message(chat_id,"❌ XML ainda não enviado.")
  elif dados.startswith("cad_"):
-  achados=[c for c in glob.glob("**/*",recursive=True) if c.lower().endswith(".dwg") and numero.lstrip("0") in os.path.basename(c)]
+  achados=[c for c in glob.glob("*.dwg") if numero.lstrip("0") in os.path.basename(c)]
   if achados:
    with open(achados[0],"rb") as f: bot.send_document(chat_id,f,caption=f"CAD - Obra {numero}")
   else: bot.send_message(chat_id,"❌ CAD não encontrado.")
@@ -333,4 +347,4 @@ def botoes(call):
   else: bot.send_document(chat_id,gerar_excel(numero,clientes),caption=f"📥 Relação de Clientes - Obra {numero}\nTotal: {len(clientes)} clientes")
 if __name__=="__main__":
  threading.Thread(target=lambda:app.run(host="0.0.0.0",port=int(os.environ.get("PORT",10000)))).start()
- bot.infinity_polling()
+ bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
