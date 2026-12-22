@@ -103,26 +103,59 @@ def equipe_mun_xml(raiz):
    if re.match(r"^MA-[A-Z]+-[A-Z0-9]+$",txt): equipe=txt; break
  if municipio and estado and estado.lower() not in municipio.lower(): municipio=f"{municipio} - {estado}"
  return equipe,municipio
-# --- PASSO 1: municipio final (programacao -> clientes -> XML) ---
-_cache_mun_final={}
+# --- PASSO 1 NOVO: municipio rapido + lista selecionavel de hoje ---
+_mapa_mun_clientes=None
+def carregar_mapa_mun_clientes():
+ global _mapa_mun_clientes
+ if _mapa_mun_clientes is not None: return _mapa_mun_clientes
+ mapa={}
+ arqs=glob.glob("*.xlsx")+glob.glob("**/*.xlsx",recursive=True)
+ for caminho in arqs:
+  if "programacao" in caminho.lower(): continue
+  try: wb=load_workbook(caminho,read_only=True,data_only=True)
+  except: continue
+  for ws in wb.worksheets:
+   ws.reset_dimensions()
+   try:
+    for linha in ws.iter_rows(min_row=2,values_only=True):
+     if not linha or len(linha)<=51 or linha[51] in (None,""): continue
+     nota=re.sub(r"\D","",str(linha[51]).split(".")[0]).lstrip("0")
+     if not nota or nota in mapa: continue
+     mun=str(linha[13]).strip() if len(linha)>13 and linha[13] not in (None,"") else ""
+     if mun: mapa[nota]=mun
+   except: pass
+ _mapa_mun_clientes=mapa
+ return mapa
 def municipio_final(d):
  if d.get("municipio"): return d["municipio"]
  nota=str(d.get("nota","")).strip().lstrip("0")
- if nota in _cache_mun_final: return _cache_mun_final[nota]
- mun=""
+ mun=carregar_mapa_mun_clientes().get(nota,"")
+ if mun: return mun
  try:
-  clientes=buscar_clientes(nota)
-  if clientes and clientes[0][2]: mun=clientes[0][2]
+  caminho=buscar_xml(nota)
+  if caminho:
+   eq,mun_xml=equipe_mun_xml(ET.parse(caminho).getroot())
+   if mun_xml: return mun_xml
  except: pass
- if not mun:
-  try:
-   caminho=buscar_xml(nota)
-   if caminho:
-    eq,mun_xml=equipe_mun_xml(ET.parse(caminho).getroot())
-    if mun_xml: mun=mun_xml
-  except: pass
- _cache_mun_final[nota]=mun
- return mun
+ return ""
+_lista_mun=[]
+def mostrar_municipios(chat_id):
+ global _lista_mun
+ bot.send_message(chat_id,"🏙️ Buscando municípios de hoje...")
+ hoje=date.today()
+ # So programacao de hoje, pra ficar rapido e nao mostrar municipio sem servico
+ prog=[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]]
+ grupos={}
+ for d in prog:
+  mun=municipio_final(d)
+  if mun: grupos.setdefault(mun,[]).append(d)
+ if not grupos:
+  bot.send_message(chat_id,"❌ Nenhum município com programação hoje."); menu(chat_id,"Escolha outra opção:"); return
+ _lista_mun=sorted(grupos)
+ b=types.InlineKeyboardMarkup()
+ for i,mun in enumerate(_lista_mun): b.row(types.InlineKeyboardButton(f"🏙️ {mun} ({len(grupos[mun])})",callback_data=f"mun_{i}"))
+ b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
+ bot.send_message(chat_id,"Escolha o município de hoje:",reply_markup=b)
 @bot.message_handler(commands=['start'])
 def start(m): menu(m.chat.id)
 @bot.message_handler(commands=['arquivos'])
@@ -216,8 +249,13 @@ def botoes(call):
   hoje=date.today(); enviar_lista(chat_id,f"📋 Programação de {hoje.strftime('%d/%m/%y')}",[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]]); return
  if dados=="buscar_nota":
   bot.register_next_step_handler(bot.send_message(chat_id,"Informe a nota / obra:"),receber_nota); return
- if dados=="por_municipio":
-  bot.register_next_step_handler(bot.send_message(chat_id,"Informe o município:\nExemplo: Matinha"),receber_mun); return
+ if dados=="por_municipio": mostrar_municipios(chat_id); return
+ if dados.startswith("mun_"):
+  try: mun=_lista_mun[int(dados.split("_")[1])]
+  except: bot.send_message(chat_id,"Lista expirou, clica em Por Município de novo."); return
+  hoje=date.today()
+  lista=[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"] and municipio_final(d)==mun]
+  enviar_lista(chat_id,f"🏙️ Município: {mun}",lista); return
  numero=dados.split("_")[-1]
  if dados.startswith("nota_"): mostrar_nota(chat_id,numero)
  elif dados.startswith("mapa_"):
@@ -241,14 +279,6 @@ def botoes(call):
   clientes=buscar_clientes(numero)
   if not clientes: bot.send_message(chat_id,f"❌ Nenhum cliente na coluna AZ para a nota {numero}.")
   else: bot.send_document(chat_id,gerar_excel(numero,clientes),caption=f"📥 Relação de Clientes - Obra {numero}\nTotal: {len(clientes)} clientes")
-def receber_mun(m):
- nome=m.text.strip().lower()
- # Agora usa municipio_final (clientes + XML) e nao so a programacao.xlsx
- lista=[]
- for d in ler_programacao():
-  if nome in municipio_final(d).lower():
-   lista.append(d)
- enviar_lista(m.chat.id,f"🏙️ Município: {m.text.strip()}",lista)
 if __name__=="__main__":
  threading.Thread(target=lambda:app.run(host="0.0.0.0",port=int(os.environ.get("PORT",10000)))).start()
  bot.infinity_polling()
