@@ -103,7 +103,6 @@ def equipe_mun_xml(raiz):
    if re.match(r"^MA-[A-Z]+-[A-Z0-9]+$",txt): equipe=txt; break
  if municipio and estado and estado.lower() not in municipio.lower(): municipio=f"{municipio} - {estado}"
  return equipe,municipio
-# --- RAPIDO: mapa de clientes carregado 1x, sem XML na lista ---
 _mapa_mun_clientes=None
 def carregar_mapa_mun_clientes():
  global _mapa_mun_clientes
@@ -127,12 +126,10 @@ def carregar_mapa_mun_clientes():
  _mapa_mun_clientes=mapa
  return mapa
 def municipio_rapido(d, mapa=None):
- # So programacao + clientes, SEM abrir XML = rapido
  if d.get("municipio"): return d["municipio"]
  if mapa is None: mapa=carregar_mapa_mun_clientes()
  return mapa.get(str(d.get("nota","")).strip().lstrip("0"),"")
 def municipio_final(d):
- # Usado so no card de 1 nota, ai pode tentar XML
  mun=municipio_rapido(d)
  if mun: return mun
  try:
@@ -230,23 +227,28 @@ def mostrar_nota(chat_id, numero):
         try:
             raiz = ET.parse(caminho).getroot()
             trechos = raiz.findall(".//Trechos/Trecho")
-                   # SOMENTE PROJETADO - existente nao conta
-        postes_todos = raiz.findall('.//Postes/Poste')
-        postes_proj = []
-        for p in postes_todos:
+            # SOMENTE PROJETADO - existente nao conta
             try:
-                txt_p = " ".join([(c.text or "") for c in p.iter()]).upper()
+                postes_todos = raiz.findall('.//Postes/Poste')
+                postes_proj = []
+                for p in postes_todos:
+                    try:
+                        txt_p = " ".join([(c.text or "") for c in list(p.iter())]).upper()
+                    except:
+                        txt_p = ""
+                    if "EXISTENTE" not in txt_p:
+                        postes_proj.append(p)
+                mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
+                bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
+                total = len(postes_proj)
+                if mt + bt != total:
+                    mt = total
+                    bt = 0
+                postes = f"MT: {mt} | BT: {bt} | Total: {total}"
             except:
-                txt_p = ""
-            if "EXISTENTE" not in txt_p and "EXIST" not in txt_p:
-                postes_proj.append(p)
-        mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
-        bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
-        total = len(postes_proj)
-        if mt + bt != total:
-            mt = total
-            bt = 0
-        postes = f"MT: {mt} | BT: {bt} | Total: {total}" 
+                mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
+                bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
+                postes = f"MT: {mt} | BT: {bt} | Total: {len(raiz.findall('.//Postes/Poste'))}"
             qtd_xml = str(contar_xml(raiz))
             eq, mun = equipe_mun_xml(raiz)
             if mun: dados['municipio'] = mun
@@ -272,7 +274,6 @@ def botoes(call):
  if dados.startswith("mun_"):
   try: mun=_lista_mun[int(dados.split("_")[1])]
   except: bot.send_message(chat_id,"Lista expirou, clica em Por Município de novo."); return
-  # Usa o grupo ja calculado, nao recalcula tudo de novo = instantaneo
   enviar_lista(chat_id,f"🏙️ Município: {mun}",_grupos_mun.get(mun,[])); return
  numero=dados.split("_")[-1]
  if dados.startswith("nota_"): mostrar_nota(chat_id,numero)
