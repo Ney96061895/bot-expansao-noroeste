@@ -230,20 +230,23 @@ def mostrar_nota(chat_id, numero):
         try:
             raiz = ET.parse(caminho).getroot()
             trechos = raiz.findall(".//Trechos/Trecho")
-            # SOMENTE PROJETADO - existente nao conta
-    def eh_projetado(p):
-    txt = " ".join([(c.text or "") for c in p.iter()]).upper()
-    if "EXISTENTE" in txt or "EXIST" in txt:
-        return False
-    return True
-postes_proj = [p for p in raiz.findall('.//Postes/Poste') if eh_projetado(p)]
-mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
-bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
-total = len(postes_proj)
-if mt + bt != total:
-    mt = total
-    bt = 0
-postes = f"MT: {mt} | BT: {bt} | Total: {total}"
+                   # SOMENTE PROJETADO - existente nao conta
+        postes_todos = raiz.findall('.//Postes/Poste')
+        postes_proj = []
+        for p in postes_todos:
+            try:
+                txt_p = " ".join([(c.text or "") for c in p.iter()]).upper()
+            except:
+                txt_p = ""
+            if "EXISTENTE" not in txt_p and "EXIST" not in txt_p:
+                postes_proj.append(p)
+        mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
+        bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
+        total = len(postes_proj)
+        if mt + bt != total:
+            mt = total
+            bt = 0
+        postes = f"MT: {mt} | BT: {bt} | Total: {total}" 
             qtd_xml = str(contar_xml(raiz))
             eq, mun = equipe_mun_xml(raiz)
             if mun: dados['municipio'] = mun
