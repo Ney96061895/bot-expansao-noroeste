@@ -103,7 +103,7 @@ def equipe_mun_xml(raiz):
    if re.match(r"^MA-[A-Z]+-[A-Z0-9]+$",txt): equipe=txt; break
  if municipio and estado and estado.lower() not in municipio.lower(): municipio=f"{municipio} - {estado}"
  return equipe,municipio
-# --- PASSO 1 NOVO: municipio rapido + lista selecionavel de hoje ---
+# --- RAPIDO: mapa de clientes carregado 1x, sem XML na lista ---
 _mapa_mun_clientes=None
 def carregar_mapa_mun_clientes():
  global _mapa_mun_clientes
@@ -126,32 +126,37 @@ def carregar_mapa_mun_clientes():
    except: pass
  _mapa_mun_clientes=mapa
  return mapa
-def municipio_final(d):
+def municipio_rapido(d, mapa=None):
+ # So programacao + clientes, SEM abrir XML = rapido
  if d.get("municipio"): return d["municipio"]
- nota=str(d.get("nota","")).strip().lstrip("0")
- mun=carregar_mapa_mun_clientes().get(nota,"")
+ if mapa is None: mapa=carregar_mapa_mun_clientes()
+ return mapa.get(str(d.get("nota","")).strip().lstrip("0"),"")
+def municipio_final(d):
+ # Usado so no card de 1 nota, ai pode tentar XML
+ mun=municipio_rapido(d)
  if mun: return mun
  try:
-  caminho=buscar_xml(nota)
+  caminho=buscar_xml(str(d.get("nota","")).strip().lstrip("0"))
   if caminho:
    eq,mun_xml=equipe_mun_xml(ET.parse(caminho).getroot())
    if mun_xml: return mun_xml
  except: pass
  return ""
 _lista_mun=[]
+_grupos_mun={}
 def mostrar_municipios(chat_id):
- global _lista_mun
+ global _lista_mun, _grupos_mun
  bot.send_message(chat_id,"🏙️ Buscando municípios de hoje...")
  hoje=date.today()
- # So programacao de hoje, pra ficar rapido e nao mostrar municipio sem servico
  prog=[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]]
+ mapa=carregar_mapa_mun_clientes()
  grupos={}
  for d in prog:
-  mun=municipio_final(d)
+  mun=municipio_rapido(d, mapa)
   if mun: grupos.setdefault(mun,[]).append(d)
  if not grupos:
   bot.send_message(chat_id,"❌ Nenhum município com programação hoje."); menu(chat_id,"Escolha outra opção:"); return
- _lista_mun=sorted(grupos)
+ _lista_mun=sorted(grupos); _grupos_mun=grupos
  b=types.InlineKeyboardMarkup()
  for i,mun in enumerate(_lista_mun): b.row(types.InlineKeyboardButton(f"🏙️ {mun} ({len(grupos[mun])})",callback_data=f"mun_{i}"))
  b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
@@ -253,9 +258,8 @@ def botoes(call):
  if dados.startswith("mun_"):
   try: mun=_lista_mun[int(dados.split("_")[1])]
   except: bot.send_message(chat_id,"Lista expirou, clica em Por Município de novo."); return
-  hoje=date.today()
-  lista=[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"] and municipio_final(d)==mun]
-  enviar_lista(chat_id,f"🏙️ Município: {mun}",lista); return
+  # Usa o grupo ja calculado, nao recalcula tudo de novo = instantaneo
+  enviar_lista(chat_id,f"🏙️ Município: {mun}",_grupos_mun.get(mun,[])); return
  numero=dados.split("_")[-1]
  if dados.startswith("nota_"): mostrar_nota(chat_id,numero)
  elif dados.startswith("mapa_"):
