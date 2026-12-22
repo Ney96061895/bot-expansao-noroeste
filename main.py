@@ -21,7 +21,6 @@ def menu(chat_id,texto="👋 Olá!\n🔴 <b>BEM VINDO AO BOT\nDA EXPANSÃO NOROE
  b.row(types.InlineKeyboardButton("🔍 Buscar Nota",callback_data="buscar_nota"))
  b.row(types.InlineKeyboardButton("🏙️ Por Município",callback_data="por_municipio"))
  bot.send_message(chat_id,texto,reply_markup=b,parse_mode="HTML")
-# CACHE - nao le a planilha toda vez
 _cache_prog=None; _cache_prog_tempo=0
 def ler_programacao():
  global _cache_prog,_cache_prog_tempo
@@ -59,7 +58,6 @@ _cache_xml=None; _cache_xml_tempo=0
 def listar_xml():
  global _cache_xml,_cache_xml_tempo
  if _cache_xml is not None and time.time()-_cache_xml_tempo<300: return _cache_xml
- # So raiz, nao varre pasta inteira
  _cache_xml=sorted([c for c in glob.glob("*.xml") if c.lower().endswith(".xml")])
  _cache_xml_tempo=time.time()
  return _cache_xml
@@ -69,7 +67,6 @@ def buscar_xml(numero):
   if n in os.path.basename(c): return c
  return None
 def _xlsx_base():
- # So planilha original, ignora clientes_ gerados
  out=[]
  for c in glob.glob("*.xlsx"):
   if "programacao" in c.lower(): continue
@@ -82,12 +79,17 @@ def buscar_clientes(numero):
   try: wb=load_workbook(caminho,read_only=True,data_only=True)
   except: continue
   for ws in wb.worksheets:
-   ws.reset_dimensions()
-   for linha in ws.iter_rows(min_row=2,values_only=True):
-    if not linha or len(linha)<=51 or linha[51] in (None,""): continue
-    if re.sub(r"\D","",str(linha[51]).split(".")[0]).lstrip("0")!=numero: continue
-    def pega(i): return limpar(linha[i]).strip() if i<len(linha) and linha[i] not in (None,"") else ""
-    clientes.append([pega(24),pega(15),pega(13),pega(19),pega(80)])
+   try:
+    ws.reset_dimensions()
+    for linha in ws.iter_rows(min_row=2,values_only=True):
+     if not linha or len(linha)<=51 or linha[51] in (None,""): continue
+     try:
+      if re.sub(r"\D","",str(linha[51]).split(".")[0]).lstrip("0")!=numero: continue
+     except: continue
+     def pega(i): return limpar(linha[i]).strip() if i<len(linha) and linha[i] not in (None,"") else ""
+     clientes.append([pega(24),pega(15),pega(13),pega(19),pega(80)])
+     if len(clientes)>=200: return clientes
+   except: continue
    if clientes: return clientes
  return clientes
 def gerar_excel(numero,clientes):
