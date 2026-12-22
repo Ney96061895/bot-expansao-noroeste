@@ -103,6 +103,26 @@ def equipe_mun_xml(raiz):
    if re.match(r"^MA-[A-Z]+-[A-Z0-9]+$",txt): equipe=txt; break
  if municipio and estado and estado.lower() not in municipio.lower(): municipio=f"{municipio} - {estado}"
  return equipe,municipio
+# --- PASSO 1: municipio final (programacao -> clientes -> XML) ---
+_cache_mun_final={}
+def municipio_final(d):
+ if d.get("municipio"): return d["municipio"]
+ nota=str(d.get("nota","")).strip().lstrip("0")
+ if nota in _cache_mun_final: return _cache_mun_final[nota]
+ mun=""
+ try:
+  clientes=buscar_clientes(nota)
+  if clientes and clientes[0][2]: mun=clientes[0][2]
+ except: pass
+ if not mun:
+  try:
+   caminho=buscar_xml(nota)
+   if caminho:
+    eq,mun_xml=equipe_mun_xml(ET.parse(caminho).getroot())
+    if mun_xml: mun=mun_xml
+  except: pass
+ _cache_mun_final[nota]=mun
+ return mun
 @bot.message_handler(commands=['start'])
 def start(m): menu(m.chat.id)
 @bot.message_handler(commands=['arquivos'])
@@ -156,7 +176,6 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     arq.seek(0)
     arq.name = f"obra_{numero}.png"
     return arq
-
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
     todas = [d for d in ler_programacao() if d["nota"].lstrip("0") == numero.lstrip("0")]
@@ -189,7 +208,6 @@ def mostrar_nota(chat_id, numero):
     b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
     b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
     bot.send_photo(chat_id, foto, reply_markup=b)
-
 @bot.callback_query_handler(func=lambda call:True)
 def botoes(call):
  dados=call.data; bot.answer_callback_query(call.id); chat_id=call.message.chat.id
@@ -225,7 +243,12 @@ def botoes(call):
   else: bot.send_document(chat_id,gerar_excel(numero,clientes),caption=f"📥 Relação de Clientes - Obra {numero}\nTotal: {len(clientes)} clientes")
 def receber_mun(m):
  nome=m.text.strip().lower()
- enviar_lista(m.chat.id,f"🏙️ Município: {m.text.strip()}",[d for d in ler_programacao() if nome in d["municipio"].lower()])
+ # Agora usa municipio_final (clientes + XML) e nao so a programacao.xlsx
+ lista=[]
+ for d in ler_programacao():
+  if nome in municipio_final(d).lower():
+   lista.append(d)
+ enviar_lista(m.chat.id,f"🏙️ Município: {m.text.strip()}",lista)
 if __name__=="__main__":
  threading.Thread(target=lambda:app.run(host="0.0.0.0",port=int(os.environ.get("PORT",10000)))).start()
  bot.infinity_polling()
