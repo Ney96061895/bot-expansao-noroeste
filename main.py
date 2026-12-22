@@ -57,14 +57,22 @@ def enviar_lista(chat_id,titulo,lista):
 _cache_xml=None; _cache_xml_tempo=0
 def listar_xml():
  global _cache_xml,_cache_xml_tempo
- if _cache_xml is not None and time.time()-_cache_xml_tempo<300: return _cache_xml
- _cache_xml=sorted([c for c in glob.glob("*.xml") if c.lower().endswith(".xml")])
+ if _cache_xml is not None and time.time()-_cache_xml_tempo<300:
+  return _cache_xml
+ _cache_xml=sorted(set(c for c in glob.glob("**/*.xml",recursive=True) if c.lower().endswith(".xml")))
  _cache_xml_tempo=time.time()
  return _cache_xml
 def buscar_xml(numero):
  n=str(numero).strip().lstrip("0")
  for c in listar_xml():
-  if n in os.path.basename(c): return c
+  if n in os.path.basename(c):
+   return c
+ for c in listar_xml():
+  try:
+   nome=ET.parse(c).getroot().findtext("Nome") or ""
+   if n in nome.lstrip("0"):
+    return c
+  except: pass
  return None
 def _xlsx_base():
  out=[]
@@ -302,7 +310,7 @@ def mostrar_nota(chat_id, numero):
         except Exception as e:
             print(e)
     else:
-        bot.send_message(chat_id, f"⚠️ XML da nota {numero} não encontrado. Verifique se o XML foi enviado com o nome contendo a nota.")
+        bot.send_message(chat_id, f"⚠️ XML da nota {numero} não encontrado.")
     foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
     b = types.InlineKeyboardMarkup()
     b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
@@ -339,7 +347,7 @@ def botoes(call):
    with open(caminho,"rb") as f: bot.send_document(chat_id,f,caption=f"📄 XML PROJ - Obra {numero}")
   else: bot.send_message(chat_id,"❌ XML ainda não enviado.")
  elif dados.startswith("cad_"):
-  achados=[c for c in glob.glob("*.dwg") if numero.lstrip("0") in os.path.basename(c)]
+  achados=[c for c in glob.glob("**/*.dwg",recursive=True) if numero.lstrip("0") in os.path.basename(c)]
   if achados:
    with open(achados[0],"rb") as f: bot.send_document(chat_id,f,caption=f"CAD - Obra {numero}")
   else: bot.send_message(chat_id,"❌ CAD não encontrado.")
