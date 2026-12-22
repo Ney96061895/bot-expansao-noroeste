@@ -227,21 +227,54 @@ def mostrar_nota(chat_id, numero):
         try:
             raiz = ET.parse(caminho).getroot()
             trechos = raiz.findall(".//Trechos/Trecho")
-            # SOMENTE PROJETADO - existente nao conta
+            # SOMENTE POSTES PROJETADOS - conta poste distinto, nao trecho
             try:
                 postes_todos = raiz.findall('.//Postes/Poste')
-                postes_proj = []
+                id_para_poste = {}
                 for p in postes_todos:
+                    pid = None
+                    for campo in ["Id","ID","Codigo","Cod","Numero","Num"]:
+                        v = p.findtext(campo)
+                        if v:
+                            pid = v.strip()
+                            break
+                    if pid:
+                        id_para_poste[pid] = p
+                def eh_proj(p):
                     try:
                         txt_p = " ".join([(c.text or "") for c in list(p.iter())]).upper()
                     except:
                         txt_p = ""
-                    if "EXISTENTE" not in txt_p:
-                        postes_proj.append(p)
-                mt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "PA"])
-                bt = len([t for t in trechos if (t.findtext("Tipotr") or "") == "SA"])
-                total = len(postes_proj)
-                if mt + bt != total:
+                    return "EXISTENTE" not in txt_p
+                postes_mt = set()
+                postes_bt = set()
+                for t in trechos:
+                    tipo = (t.findtext("Tipotr") or "").strip().upper()
+                    ids = []
+                    for campo in ["PosteInicio","PosteFim","PosteIni","Poste1","Poste2","IdPosteInicio","IdPosteFim","IdPoste1","IdPoste2"]:
+                        v = t.findtext(campo)
+                        if v:
+                            ids.append(v.strip())
+                    if not ids:
+                        continue
+                    ids_proj = []
+                    for pid in ids:
+                        p_elem = id_para_poste.get(pid)
+                        if p_elem is None:
+                            ids_proj.append(pid)
+                        elif eh_proj(p_elem):
+                            ids_proj.append(pid)
+                    if not ids_proj:
+                        continue
+                    if tipo == "PA":
+                        postes_mt.update(ids_proj)
+                    elif tipo == "SA":
+                        postes_bt.update(ids_proj)
+                mt = len(postes_mt)
+                bt = len(postes_bt)
+                total = len(postes_mt | postes_bt)
+                if total == 0:
+                    total = len([p for p in postes_todos if eh_proj(p)])
                     mt = total
                     bt = 0
                 postes = f"MT: {mt} | BT: {bt} | Total: {total}"
