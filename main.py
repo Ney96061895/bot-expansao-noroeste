@@ -22,15 +22,12 @@ def menu(chat_id,texto="👋 Olá!\n🔴 <b>BEM VINDO AO BOT\nDA EXPANSÃO NOROE
  b.row(types.InlineKeyboardButton("🏙️ Por Município",callback_data="por_municipio"))
  bot.send_message(chat_id,texto,reply_markup=b,parse_mode="HTML")
 def e_de_hoje(d,hoje):
- # Igual da manha: sem data = mostra tambem, com data = so se hoje estiver entre inicio e fim
- if not d["inicio"] or not d["fim"]:
-  return True
+ if not d["inicio"] or not d["fim"]: return True
  return d["inicio"]<=hoje<=d["fim"]
 _cache_prog=None; _cache_prog_tempo=0
 def ler_programacao():
  global _cache_prog,_cache_prog_tempo
- if _cache_prog is not None and time.time()-_cache_prog_tempo<300:
-  return _cache_prog
+ if _cache_prog is not None and time.time()-_cache_prog_tempo<300: return _cache_prog
  ws=load_workbook(ARQUIVO,data_only=True).active
  cab=[str(c.value).strip() if c.value is not None else "" for c in next(ws.iter_rows(min_row=1,max_row=1))]
  idx={n:i for i,n in enumerate(cab) if n}; linhas=[]
@@ -55,28 +52,28 @@ def enviar_lista(chat_id,titulo,lista):
  if not lista:
   bot.send_message(chat_id,"Nenhuma programação encontrada 😕"); menu(chat_id,"Escolha outra opção:"); return
  texto=f"{titulo} - Total: {len(lista)}\n\n"+"\n\n---\n\n".join([f"🆔 ID: {d['id']}\n🔹 Nota: {d['nota']}\n🏗️ Pep: {d['pep']}\n📝 Obs: {d['obs']}" for d in lista])
- b=types.InlineKeyboardMarkup()
- for d in lista: b.row(types.InlineKeyboardButton(f"Nota {d['nota']}",callback_data=f"nota_{d['nota']}"))
+ b=types.InlineKeyboardMarkup(); vistos=set()
+ for d in lista:
+  if d['nota'] in vistos: continue
+  vistos.add(d['nota'])
+  b.row(types.InlineKeyboardButton(f"Nota {d['nota']}",callback_data=f"nota_{d['nota']}"))
  b.row(types.InlineKeyboardButton("⬅️ Voltar",callback_data="voltar"))
  bot.send_message(chat_id,texto,reply_markup=b)
 _cache_xml=None; _cache_xml_tempo=0
 def listar_xml():
  global _cache_xml,_cache_xml_tempo
- if _cache_xml is not None and time.time()-_cache_xml_tempo<300:
-  return _cache_xml
+ if _cache_xml is not None and time.time()-_cache_xml_tempo<300: return _cache_xml
  _cache_xml=sorted(set(c for c in glob.glob("**/*.xml",recursive=True) if c.lower().endswith(".xml")))
  _cache_xml_tempo=time.time()
  return _cache_xml
 def buscar_xml(numero):
  n=str(numero).strip().lstrip("0")
  for c in listar_xml():
-  if n in os.path.basename(c):
-   return c
+  if n in os.path.basename(c): return c
  for c in listar_xml():
   try:
    nome=ET.parse(c).getroot().findtext("Nome") or ""
-   if n in nome.lstrip("0"):
-    return c
+   if n in nome.lstrip("0"): return c
   except: pass
  return None
 def _xlsx_base():
@@ -156,25 +153,13 @@ def municipio_rapido(d, mapa=None):
  if d.get("municipio"): return d["municipio"]
  if mapa is None: mapa=carregar_mapa_mun_clientes()
  return mapa.get(str(d.get("nota","")).strip().lstrip("0"),"")
-def municipio_final(d):
- mun=municipio_rapido(d)
- if mun: return mun
- try:
-  caminho=buscar_xml(str(d.get("nota","")).strip().lstrip("0"))
-  if caminho:
-   eq,mun_xml=equipe_mun_xml(ET.parse(caminho).getroot())
-   if mun_xml: return mun_xml
- except: pass
- return ""
-_lista_mun=[]
-_grupos_mun={}
+_lista_mun=[]; _grupos_mun={}
 def mostrar_municipios(chat_id):
  global _lista_mun, _grupos_mun
  bot.send_message(chat_id,"🏙️ Buscando municípios de hoje...")
  hoje=date.today()
  prog=[d for d in ler_programacao() if e_de_hoje(d,hoje)]
- mapa=carregar_mapa_mun_clientes()
- grupos={}
+ mapa=carregar_mapa_mun_clientes(); grupos={}
  for d in prog:
   mun=municipio_rapido(d, mapa)
   if mun: grupos.setdefault(mun,[]).append(d)
@@ -213,96 +198,61 @@ def gerar_card(numero, dados, postes, qtd_clientes, qtd_xml):
     except:
         f = fb = fs = ImageFont.load_default()
     d.text((36, 48), f"OBRA {numero}", fill=(255, 255, 255), font=fb)
-    linhas = [
-        (f"PEP: {dados['pep']}", f),
-        (f"Municipio: {dados['municipio']}", f),
-        (f"Obs: {dados['obs']}", fs),
-        (f"Postes: {postes}", f),
-        (f"Pedido: {qtd_clientes}", f),
-        (f"Clientes projetados: {qtd_xml}", f),
-    ]
+    linhas = [(f"PEP: {dados['pep']}", f),(f"Municipio: {dados['municipio']}", f),(f"Obs: {dados['obs']}", fs),(f"Postes: {postes}", f),(f"Pedido: {qtd_clientes}", f),(f"Clientes projetados: {qtd_xml}", f),]
     y = 190
     for texto, fonte in linhas:
         for parte in textwrap.wrap(texto, width=42) or [""]:
-            d.text((36, y), parte, fill=(0, 0, 0), font=fonte)
-            y += 62
+            d.text((36, y), parte, fill=(0, 0, 0), font=fonte); y += 62
         y += 8
     try:
-        munck = Image.open("munck.png").convert("RGBA")
-        munck.thumbnail((480, 380))
+        munck = Image.open("munck.png").convert("RGBA"); munck.thumbnail((480, 380))
         card.paste(munck, (W - munck.width - 20, H - munck.height - 20), munck)
-    except Exception as e:
-        print("Sem munck.png:", e)
-    arq = io.BytesIO()
-    card.save(arq, format="PNG")
-    arq.seek(0)
-    arq.name = f"obra_{numero}.png"
+    except Exception as e: print("Sem munck.png:", e)
+    arq = io.BytesIO(); card.save(arq, format="PNG"); arq.seek(0); arq.name = f"obra_{numero}.png"
     return arq
 def mostrar_nota(chat_id, numero):
     numero = str(numero).strip()
     todas = [d for d in ler_programacao() if d["nota"].lstrip("0") == numero.lstrip("0")]
-    if not todas:
-        todas = [dados_prog(numero)]
+    if not todas: todas = [dados_prog(numero)]
     dados = todas[0]
     clientes = buscar_clientes(numero)
-    if clientes and clientes[0][2] and not dados['municipio']:
-        dados['municipio'] = clientes[0][2]
-    postes = "MT: — | BT: — | Total: —"
-    qtd_xml = "—"
+    if clientes and clientes[0][2] and not dados['municipio']: dados['municipio'] = clientes[0][2]
+    postes = "MT: — | BT: — | Total: —"; qtd_xml = "—"
     caminho = buscar_xml(numero)
     if caminho:
         try:
             raiz = ET.parse(caminho).getroot()
             trechos = raiz.findall(".//Trechos/Trecho")
             try:
-                postes_todos = raiz.findall('.//Postes/Poste')
-                id_para_poste = {}
+                postes_todos = raiz.findall('.//Postes/Poste'); id_para_poste = {}
                 for p in postes_todos:
                     pid = None
                     for campo in ["Id","ID","Codigo","Cod","Numero","Num"]:
                         v = p.findtext(campo)
-                        if v:
-                            pid = v.strip()
-                            break
-                    if pid:
-                        id_para_poste[pid] = p
+                        if v: pid = v.strip(); break
+                    if pid: id_para_poste[pid] = p
                 def eh_proj(p):
-                    try:
-                        txt_p = " ".join([(c.text or "") for c in list(p.iter())]).upper()
-                    except:
-                        txt_p = ""
+                    try: txt_p = " ".join([(c.text or "") for c in list(p.iter())]).upper()
+                    except: txt_p = ""
                     return "EXISTENTE" not in txt_p
-                postes_mt = set()
-                postes_bt = set()
+                postes_mt = set(); postes_bt = set()
                 for t in trechos:
-                    tipo = (t.findtext("Tipotr") or "").strip().upper()
-                    ids = []
+                    tipo = (t.findtext("Tipotr") or "").strip().upper(); ids = []
                     for campo in ["PosteInicio","PosteFim","PosteIni","Poste1","Poste2","IdPosteInicio","IdPosteFim","IdPoste1","IdPoste2"]:
                         v = t.findtext(campo)
-                        if v:
-                            ids.append(v.strip())
-                    if not ids:
-                        continue
+                        if v: ids.append(v.strip())
+                    if not ids: continue
                     ids_proj = []
                     for pid in ids:
                         p_elem = id_para_poste.get(pid)
-                        if p_elem is None:
-                            ids_proj.append(pid)
-                        elif eh_proj(p_elem):
-                            ids_proj.append(pid)
-                    if not ids_proj:
-                        continue
-                    if tipo == "PA":
-                        postes_mt.update(ids_proj)
-                    elif tipo == "SA":
-                        postes_bt.update(ids_proj)
-                mt = len(postes_mt)
-                bt = len(postes_bt)
-                total = len(postes_mt | postes_bt)
+                        if p_elem is None: ids_proj.append(pid)
+                        elif eh_proj(p_elem): ids_proj.append(pid)
+                    if not ids_proj: continue
+                    if tipo == "PA": postes_mt.update(ids_proj)
+                    elif tipo == "SA": postes_bt.update(ids_proj)
+                mt = len(postes_mt); bt = len(postes_bt); total = len(postes_mt | postes_bt)
                 if total == 0:
-                    total = len([p for p in postes_todos if eh_proj(p)])
-                    mt = total
-                    bt = 0
+                    total = len([p for p in postes_todos if eh_proj(p)]); mt = total; bt = 0
                 postes = f"MT: {mt} | BT: {bt} | Total: {total}"
             except Exception as e:
                 print("erro postes:", e)
@@ -312,15 +262,13 @@ def mostrar_nota(chat_id, numero):
             qtd_xml = str(contar_xml(raiz))
             eq, mun = equipe_mun_xml(raiz)
             if mun: dados['municipio'] = mun
-        except Exception as e:
-            print(e)
+        except Exception as e: print(e)
     else:
         bot.send_message(chat_id, f"⚠️ XML da nota {numero} não encontrado.")
     foto = gerar_card(numero, dados, postes, len(clientes), qtd_xml)
     b = types.InlineKeyboardMarkup()
     b.row(types.InlineKeyboardButton("📍 Ver no Mapa", callback_data=f"mapa_{numero}"))
-    b.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"),
-          types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
+    b.row(types.InlineKeyboardButton("📄 Baixar XML", callback_data=f"xmlproj_{numero}"), types.InlineKeyboardButton("📐 Baixar DWG", callback_data=f"cad_{numero}"))
     b.row(types.InlineKeyboardButton("📥 Baixar Relação de Clientes", callback_data=f"relacao_{numero}"))
     b.row(types.InlineKeyboardButton("⬅️ Voltar", callback_data="voltar"))
     bot.send_photo(chat_id, foto, reply_markup=b)
@@ -362,4 +310,4 @@ def botoes(call):
   else: bot.send_document(chat_id,gerar_excel(numero,clientes),caption=f"📥 Relação de Clientes - Obra {numero}\nTotal: {len(clientes)} clientes")
 if __name__=="__main__":
  threading.Thread(target=lambda:app.run(host="0.0.0.0",port=int(os.environ.get("PORT",10000)))).start()
- bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
+ bot.infinity_polling(skip_pending=False, timeout=20, long_polling_timeout=20)
