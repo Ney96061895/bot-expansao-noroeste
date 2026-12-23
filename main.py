@@ -21,6 +21,11 @@ def menu(chat_id,texto="👋 Olá!\n🔴 <b>BEM VINDO AO BOT\nDA EXPANSÃO NOROE
  b.row(types.InlineKeyboardButton("🔍 Buscar Nota",callback_data="buscar_nota"))
  b.row(types.InlineKeyboardButton("🏙️ Por Município",callback_data="por_municipio"))
  bot.send_message(chat_id,texto,reply_markup=b,parse_mode="HTML")
+def e_de_hoje(d,hoje):
+ # Igual da manha: sem data = mostra tambem, com data = so se hoje estiver entre inicio e fim
+ if not d["inicio"] or not d["fim"]:
+  return True
+ return d["inicio"]<=hoje<=d["fim"]
 _cache_prog=None; _cache_prog_tempo=0
 def ler_programacao():
  global _cache_prog,_cache_prog_tempo
@@ -167,7 +172,7 @@ def mostrar_municipios(chat_id):
  global _lista_mun, _grupos_mun
  bot.send_message(chat_id,"🏙️ Buscando municípios de hoje...")
  hoje=date.today()
- prog=[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]]
+ prog=[d for d in ler_programacao() if e_de_hoje(d,hoje)]
  mapa=carregar_mapa_mun_clientes()
  grupos={}
  for d in prog:
@@ -188,7 +193,7 @@ def arquivos(m):
  bot.send_message(m.chat.id,f"Total XML: {len(xmls)}\n"+"\n".join(xmls[:30]))
 @bot.message_handler(commands=['programacao'])
 def cmd_prog(m):
- hoje=date.today(); enviar_lista(m.chat.id,f"📋 Programação de {hoje.strftime('%d/%m/%y')}",[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]])
+ hoje=date.today(); enviar_lista(m.chat.id,f"📋 Programação de {hoje.strftime('%d/%m/%y')}",[d for d in ler_programacao() if e_de_hoje(d,hoje)])
 @bot.message_handler(commands=['nota'])
 def pedir(m): bot.register_next_step_handler(bot.reply_to(m,"Informe a nota / obra:"),receber_nota)
 def receber_nota(m):
@@ -324,7 +329,7 @@ def botoes(call):
  dados=call.data; bot.answer_callback_query(call.id); chat_id=call.message.chat.id
  if dados=="voltar": menu(chat_id); return
  if dados=="hoje":
-  hoje=date.today(); enviar_lista(chat_id,f"📋 Programação de {hoje.strftime('%d/%m/%y')}",[d for d in ler_programacao() if d["inicio"] and d["fim"] and d["inicio"]<=hoje<=d["fim"]]); return
+  hoje=date.today(); enviar_lista(chat_id,f"📋 Programação de {hoje.strftime('%d/%m/%y')}",[d for d in ler_programacao() if e_de_hoje(d,hoje)]); return
  if dados=="buscar_nota":
   bot.register_next_step_handler(bot.send_message(chat_id,"Informe a nota / obra:"),receber_nota); return
  if dados=="por_municipio": mostrar_municipios(chat_id); return
