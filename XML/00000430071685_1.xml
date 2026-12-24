@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Servico xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Nome>00000430071685_1</Nome>
+  <TipoServico>E</TipoServico>
+  <AsBuilt>true</AsBuilt>
+  <SequenceElementos>6</SequenceElementos>
+  <Postes>
+    <Poste>
+      <Mslink>106360837</Mslink>
+      <Barramento>916711_</Barramento>
+      <Tipo>E</Tipo>
+      <TipoServico>E</TipoServico>
+      <Angulo>0</Angulo>
+      <Altura>10 METROS</Altura>
+      <Material>Concreto</Material>
+      <Esforco>300 daN</Esforco>
+      <HoraIni>0</HoraIni>
+      <HoraFim>0</HoraFim>
+      <Status>N</Status>
+      <Ponto>
+        <Lat>-3.0867859680438263</Lat>
+        <Long>-45.18841936703727</Long>
+      </Ponto>
+    </Poste>
+    <Poste>
+      <Mslink>106360865</Mslink>
+      <Barramento>888087</Barramento>
+      <Tipo>E</Tipo>
+      <TipoServico>E</TipoServico>
+      <Angulo>0</Angulo>
+      <Altura>10 METROS</Altura>
+      <Material>Concreto</Material>
+      <Esforco>150 daN</Esforco>
+      <HoraIni>0</HoraIni>
+      <HoraFim>0</HoraFim>
+      <Status>N</Status>
+      <Ponto>
+        <Lat>-3.0886592986252119</Lat>
+        <Long>-45.188132426017248</Long>
+      </Ponto>
+    </Poste>
+    <Poste>
+      <Mslink>106360866</Mslink>
+      <Barramento>888086</Barramento>
+      <Tipo>E</Tipo>
+      <TipoServico>E</TipoServico>
+      <Angulo>0</Angulo>
+      <Altura>10 METROS</Altura>
+      <Material>Concreto</Material>
+      <Esforco>150 daN</Esforco>
+      <HoraIni>0</HoraIni>
+      <HoraFim>0</HoraFim>
+      <Status>N</Status>
+      <Ponto>
+        <Lat>-3.0877531250295318</Lat>
+        <Long>-45.188258082565085</Long>
+      </Ponto>
+    </Poste>
+    <Poste>
+      <Mslink>106360898</Mslink>
+      <Barramento>1020031A</Barramento>
+      <Tipo>E</Tipo>
+      <TipoServico>E</TipoServico>
+      <Angulo>0</Angulo>
+      <Altura>10 METROS</Altura>
+      <Material>Concreto</Material>
+      <Esforco>150 daN</Esforco>
+      <HoraIni>0</HoraIni>
+      <HoraFim>0</HoraFim>
+      <Status>N</Status>
+      <Ponto>
+        <Lat>-3.0894570935016747</Lat>
+        <Long>-45.187979751055408</Long>
+      </Ponto>
+    </Poste>
+    <Poste>
+      <Mslink>1</Mslink>
+      <Barramento>00000001</Barramento>
+      <Tipo>P</Tipo>
+      <TipoServico>E</TipoServico>
+      <Angulo>0</Angulo>
+      <Altura>11 METROS</Altura>
+      <Material>Concreto</Material>
+      <Esforco>300 daN</Esforco>
+      <HoraIni>0</HoraIni>
+      <HoraFim>0</HoraFim>
+      <Status>N</Status>
+      <Ponto>
+        <Lat>-3.0880033357494603</Lat>
+        <Long>-45.188223304202523</Long>
+      </Ponto>
+    </Poste>
+    <Poste>
+      <Mslink>2</Mslink>
+      <Barramento>00000002</Barramento>
+      <Tipo>P</Tipo>
+      <TipoServico>E</TipoServico>
+      <Angulo>0</Angulo>
+      <Altura>11 METROS</Altura>
+      <Material>Concreto</Material>
+      <Esforco>300 daN</Esforco>
+      <HoraIni>0</HoraIni>
+      <HoraFim>0</HoraFim>
+      <Status>N</Status>
+      <Ponto>
+        <Lat>-3.087777595421914</Lat>
+        <Long>-45.188636208523249</Long>
+      </Ponto>
+    </Poste>
+  </Postes>
+  <Trechos>
+    <Trecho>
+      <Mslink>6217382</Mslink>
+      <MslinkPgDe>106360898</MslinkPgDe>
+      <MslinkPgPa>106360865</MslinkPgPa>
+      <TipoServico>E</TipoServico>
+      <Tipo>E</Tipo>
+      <Tipotr>PA</Tipotr>
+      <Texto>89m 2# #4 AWG CAA</Texto>
+      <Pontos>
+        <Ponto>
+          <Lat>-3.0894570935016747</Lat>
+          <Long>-45.187979751055408</Long>
+        </Ponto>
+        <Ponto>
+          <Lat>-3.0886592986252119</Lat>
+          <Long>-45.188132426017248</Long>
+        </Ponto>
+      </Pontos>
+    </Trecho>
+    <Trecho>
+      <Mslink>6217383</Mslink>
+      <MslinkPgDe>106360865</MslinkPgDe>
+      <MslinkPgPa>106360866</MslinkPgPa>
+      <TipoServico>E</TipoServico>
+      <Tipo>E</Tipo>
+      <Tipotr>PA</Tipotr>
+      <Texto>101m 2# #4 AWG CAA</Texto>
+      <Pontos>
+        <Ponto>
+          <Lat>-3.0886592986252119</Lat>
+          <Long>-45.188132426017248</Long>
+        </Ponto>
+        <Ponto>
+          <Lat>-3.0877531250295318</Lat>
+          <Long>-45.188258082565085</Long>
+        </Ponto>
+      </Pontos>
+    </Trecho>
+    <Trecho>
+      <Mslink>6217384</Mslink>
+      <MslinkPgDe>106360866</MslinkPgDe>
+      <MslinkPgPa>106360837</MslinkPgPa>
+      <TipoServico>E</TipoServico>
+      <Tipo>E</Tipo>
+      <Tipotr>PA</Tipotr>
+      <Texto>108m 2# #4 AWG CAA</Texto>
+      <Pontos>
+        <Ponto>
+          <Lat>-3.0877531250295318</Lat>
+          <Long>-45.188258082565085</Long>
+        </Ponto>
+        <Ponto>
+          <Lat>-3.0867859680438263</Lat>
+          <Long>-45.18841936703727</Long>
+        </Ponto>
+      </Pontos>
+    </Trecho>
+    <Trecho>
+      <Mslink>1</Mslink>
+      <MslinkPgDe>106360865</MslinkPgDe>
+      <MslinkPgPa>1</MslinkPgPa>
+      <TipoServico>E</TipoServico>
+      <Tipo>E</Tipo>
+      <Tipotr>PA</Tipotr>
+      <Texto>74m 2# #4 AWG CAA</Texto>
+      <Pontos>
+        <Ponto>
+          <Lat>-3.0886592986252119</Lat>
+          <Long>-45.188132426017248</Long>
+        </Ponto>
+        <Ponto>
+          <Lat>-3.0880033360774304</Lat>
+          <Long>-45.188223306716431</Long>
+        </Ponto>
+      </Pontos>
+    </Trecho>
+    <Trecho>
+      <Mslink>2</Mslink>
+      <MslinkPgDe>1</MslinkPgDe>
+      <MslinkPgPa>106360866</MslinkPgPa>
+      <TipoServico>E</TipoServico>
+      <Tipo>E</Tipo>
+      <Tipotr>PA</Tipotr>
+      <Texto>28m 2# #4 AWG CAA</Texto>
+      <Pontos>
+        <Ponto>
+          <Lat>-3.0880033360774304</Lat>
+          <Long>-45.188223306716431</Long>
+        </Ponto>
+        <Ponto>
+          <Lat>-3.0877531250295318</Lat>
+          <Long>-45.188258082565085</Long>
+        </Ponto>
+      </Pontos>
+    </Trecho>
+    <Trecho>
+      <Mslink>8</Mslink>
+      <MslinkPgDe>2</MslinkPgDe>
+      <MslinkPgPa>1</MslinkPgPa>
+      <TipoServico>E</TipoServico>
+      <Tipo>P</Tipo>
+      <Tipotr>PA</Tipotr>
+      <Texto>53m AC 2 #1/0 AWG CAA</Texto>
+      <Pontos>
+        <Ponto>
+          <Lat>-3.0877772679696953</Lat>
+          <Long>-45.188636182711633</Long>
+        </Ponto>
+        <Ponto>
+          <Lat>-3.0880035739787854</Lat>
+          <Long>-45.188223406556411</Long>
+        </Ponto>
+      </Pontos>
+    </Trecho>
+  </Trechos>
+  <Instalacoes>
+    <Instalacao>
+      <Mslink>1</Mslink>
+      <MslinkPg>2</MslinkPg>
+      <TipoServico>E</TipoServico>
+      <Tipo>P</Tipo>
+      <Tipoinst>C</Tipoinst>
+      <Angulo>2.566</Angulo>
+      <IntNum>01-02-10</IntNum>
+      <Potencia>15 KVA</Potencia>
+      <Ponto>
+        <Lat>-3.0880033357494603</Lat>
+        <Long>-45.188223304202523</Long>
+      </Ponto>
+    </Instalacao>
+    <Instalacao>
+      <Mslink>2</Mslink>
+      <MslinkPg>1</MslinkPg>
+      <TipoServico>E</TipoServico>
+      <Tipo>P</Tipo>
+      <Tipoinst>M</Tipoinst>
+      <Angulo>2.635</Angulo>
+      <IntNum />
+      <Potencia />
+      <Ponto>
+        <Lat>-3.0880033357494603</Lat>
+        <Long>-45.188223304202523</Long>
+      </Ponto>
+    </Instalacao>
+  </Instalacoes>
+</Servico>
